@@ -1,0 +1,9 @@
+name: as4_dart_frameworks
+description: Optional Dart frameworks for applications using the Xdawn AS4 ecosystem.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  as4_dart_libraries:
+    path: ../../libraries/dart

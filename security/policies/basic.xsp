@@ -1,0 +1,14 @@
+{
+  "format": "Xdawn Security Policy",
+  "version": 1,
+  "id": "xdawn.default.basic",
+  "level": "basic",
+  "description": "Starter policy for local development and trusted prototypes.",
+  "rules": {
+    "requireSignedArtifacts": false,
+    "allowExternalNetwork": true,
+    "allowNativeExtensions": false,
+    "requireSafeXml": true,
+    "maxArtifactBytes": 268435456
+  }
+}

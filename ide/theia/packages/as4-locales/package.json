@@ -1,0 +1,22 @@
+{
+  "name": "@xdawn/as4-locales",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "theiaExtensions": [
+    {
+      "backend": "lib/backend-localization-module",
+      "frontend": "lib/frontend-localization-module"
+    }
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@theia/core": "1.77.1"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}

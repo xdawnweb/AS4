@@ -1,0 +1,16 @@
+{
+  "name": "@xdawn/as4-coffeescript-libraries",
+  "private": true,
+  "workspaces": [
+    "asset-catalog",
+    "build-artifacts",
+    "source-index"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces"
+  },
+  "devDependencies": {
+    "coffeescript": "^2.7.0"
+  }
+}

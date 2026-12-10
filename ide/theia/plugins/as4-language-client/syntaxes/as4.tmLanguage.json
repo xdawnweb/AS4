@@ -1,0 +1,40 @@
+{
+  "scopeName": "source.as4",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.as4",
+      "match": "//.*$"
+    },
+    {
+      "name": "string.quoted.double.as4",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.as4",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "constant.numeric.as4",
+      "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b"
+    },
+    {
+      "name": "keyword.control.as4",
+      "match": "\\b(?:let|const|print|true|false)\\b"
+    },
+    {
+      "name": "keyword.operator.arithmetic.as4",
+      "match": "[+*/=-]"
+    },
+    {
+      "name": "punctuation.separator.as4",
+      "match": "[();]"
+    },
+    {
+      "name": "variable.other.as4",
+      "match": "\\b[A-Za-z_$][A-Za-z0-9_$]*\\b"
+    }
+  ]
+}

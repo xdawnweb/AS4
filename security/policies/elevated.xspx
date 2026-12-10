@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xspx format="Advanced Xdawn Security Policy" version="1">
+  <policy id="xdawn.default.elevated" level="elevated"
+          description="Signed artifacts, no external network, and a 64 MiB limit.">
+    <rules requireSignedArtifacts="true"
+           allowExternalNetwork="false"
+           allowNativeExtensions="false"
+           requireSafeXml="true"
+           maxArtifactBytes="67108864"/>
+  </policy>
+</xspx>
