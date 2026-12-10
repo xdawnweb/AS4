@@ -1,23 +1,35 @@
-name: AS4 CI
+name: AS4 CI and AI Reconstruction
 
 on:
   push:
   pull_request:
+  # The AI reconstruction is intentionally manual: it can make broad edits
+  # and consumes API credits. Select the target branch in Actions > Run workflow.
+  # GitHub requires this workflow to exist on the default branch (main) for
+  # workflow_dispatch to be available; keep this file on main as well.
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
         with:
-          distribution: temurin
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: oracle
           java-version: '25'
           cache: maven
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Verify
+      - name: Verify Maven modules
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
       - name: Verify ActionScript source conversion
         run: |
@@ -28,20 +40,24 @@ jobs:
             check "$temp_dir/hello.as4"
 
   verify-ide:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
         with:
-          distribution: temurin
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: oracle
           java-version: '25'
           cache: maven
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: '24'
+          node-version: '26.14.0'
           cache: npm
           cache-dependency-path: ide/theia/package-lock.json
       - uses: HaxeFoundation/setup-haxe@v2
@@ -76,9 +92,16 @@ jobs:
             | grep -q '"maxArtifactBytes": 16777216'
 
   verify-haxe:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.14.0'
       - uses: HaxeFoundation/setup-haxe@v2
         with:
           haxe-version: 4.3.7
@@ -86,26 +109,36 @@ jobs:
         run: |
           haxelib install haxeui-core
           haxelib install haxeui-html5
-      - name: Test Haxe geometry module
-        run: haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src -cp modules/haxe/test -main TestMain --interp
+      - name: Test Haxe geometry, animation, and game modules
+        run: |
+          haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src \
+            -cp modules/haxe/test -main TestMain --interp
       - name: Compile HaxeUI workbench
         run: npm run build:haxe-ui --prefix ide/theia
 
   verify-host-libraries:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: '24'
-      - uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
-          distribution: temurin
+          node-version: '26.14.0'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: oracle
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
+      - name: Install GNU Fortran
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gfortran
       - name: Test CoffeeScript libraries
         run: |
           npm ci --prefix libraries/coffeescript
@@ -128,24 +161,266 @@ jobs:
         run: |
           dart pub get
           dart run test/plugin_descriptor_test.dart
+      - name: Test Dart utility library
+        working-directory: libraries/dart
+        run: |
+          dart pub get
+          dart run tool/test.dart
       - name: Test Dart game framework
         working-directory: frameworks/dart
         run: |
           dart pub get
           dart run tool/test.dart
-      - name: Check Windows JScript syntax
+      - name: Test Windows JScript syntax
         run: |
           node --check libraries/jscript/src/as4-windows-build-environment.js
           node --check libraries/jscript/test/smoke.js
 
   verify-julia:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13.4'
       - name: Test Julia numerical module
-        run: julia --project=modules/julia -e 'using Pkg; Pkg.test()'
+        run: julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
       - name: Test Julia source manifest library
-        run: julia --project=libraries/julia -e 'using Pkg; Pkg.test()'
+        run: julia --project=libraries/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+
+  ai-reconstruct:
+    # Run this job only by clicking Actions > AS4 CI and AI Reconstruction > Run workflow.
+    # Choose the Codespaces-export branch as the run target.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      # Install the project's toolchains before Codex runs. The Codex action
+      # uses a restricted workspace permission profile and drops elevated rights.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: oracle
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.14.0'
+          cache: npm
+          cache-dependency-path: ide/theia/package-lock.json
+      - uses: HaxeFoundation/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13.4'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install native build tools and HaxeUI
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gfortran
+          haxelib install haxeui-core
+          haxelib install haxeui-html5
+
+      - name: Check required OpenAI API secret
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
+            echo "::error::Add OPENAI_API_KEY under Settings > Secrets and variables > Actions before running AI reconstruction."
+            exit 1
+          fi
+
+      - name: Reconstruct AS4 source from the repository specifications
+        id: codex
+        uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':workspace'
+          codex-version: latest
+          safety-strategy: drop-sudo
+          effort: high
+          prompt: |
+            You are the principal implementation engineer for Xdawn ActionScript 4 (AS4).
+            Your assignment is a comprehensive, from-scratch reconstruction and completion
+            pass over THIS checked-out repository, not merely a CI repair or a README rewrite.
+
+            Start by inventorying every tracked path (`git ls-files`) and reading the project
+            source of truth before editing. Read at least: README.md, docs/architecture/overview.md,
+            docs/decisions/, specification/ (all files), compiler/java/README.md,
+            language-server/java/README.md, ide/theia/README.md, libraries/README.md,
+            frameworks/README.md, and the module-specific README files. Then inspect the
+            implementation and tests in every project area: compiler, language server, IDE,
+            modules, libraries, frameworks, security, packaging, and scripts.
+
+            Rebuild the implementation methodically from the repository's own specifications,
+            grammar, architecture decisions, examples, and test contracts. Treat existing
+            implementation as historical context to inspect, not as the only design source.
+            The goal is to make the current repository coherent, buildable, tested, and more
+            complete while retaining its intended project identity and supported file formats.
+
+            Required work areas:
+            1. Java compiler: lexer, parser, AST, diagnostics, semantic analysis, type model,
+               IR generation/optimization, interpreter, CLI, source conversion, packaging,
+               and security-policy commands.
+            2. Java language server: LSP lifecycle, document synchronization, diagnostics,
+               error handling, and integration with the compiler.
+            3. Theia IDE and its TypeScript extension/localization packages: build integration,
+               AS4 language configuration, commands, diagnostics, policy tools, packaging UI,
+               HaxeUI workbench bridge, and F# workspace utility integration.
+            4. Haxe and Julia modules: numerical/geometry processing, mesh readers/writers,
+               animation/game-loop foundations, service boundary, validation, and tests.
+            5. Java/Kotlin, Dart, CoffeeScript, LiveScript, JScript, and Fortran libraries;
+               Java, Haxe, Dart, and F# frameworks; and the package/build scripts.
+            6. Xdawn security policy sources, signed-policy handling, and package format
+               behavior, keeping cryptographic verification and input validation testable.
+
+            Preserve the documented architecture: Java is authoritative for the compiler and
+            runtime; the end-user IDE is TypeScript + Eclipse Theia; Haxe owns the specified
+            UI/game/geometry work; Julia owns the numerical/mesh analysis service; auxiliary
+            host-language libraries remain isolated unless the specifications define an
+            integration boundary. AS3 compatibility is a measured migration objective, not
+            a claim of full compatibility.
+
+            Important boundaries:
+            - Do not claim that future features are implemented merely because an interface
+              or placeholder exists. README status and roadmap must match tested reality.
+            - The documented production runtime, complete language features, full AS3
+              compatibility, AI integration, database integration beyond the current service,
+              and hardware-specific GPU support may be incomplete or unspecified. Implement
+              only what can be grounded in repository specifications; clearly document and
+              test remaining gaps instead of inventing guarantees.
+            - Do not create fake/no-op implementations or tests that only assert constants to
+              make CI green. Add meaningful unit, integration, and negative tests.
+            - Keep all existing license/notice files intact. Do not copy code from unrelated
+              projects or add dependencies without a clear need.
+            - Do not delete project files as a shortcut. Preserve user-authored documentation,
+              lockfiles, Maven wrapper files, examples, policies, and repository structure.
+              Do not commit generated build output, caches, secrets, or credentials.
+            - Do not modify this workflow file (.github/workflows/ci.yml), and do not alter
+              Git history, push branches, create PRs, or merge anything. The workflow handles
+              publishing a reviewable draft PR after your work and validation.
+
+            Work across the whole repository, not just one module. Prefer small coherent
+            changes, update affected tests and documentation, and keep public APIs and file
+            formats consistent. Run the relevant tests as you work. Before finishing, run the
+            full validation commands represented by this workflow where possible. If a tool,
+            feature, or time limit prevents completion, leave the repository in the best
+            internally consistent state possible and report exactly what remains.
+
+            The expected result is a carefully reconstructed, maintainable AS4 codebase with
+            real implementations and meaningful tests, not a claim that every roadmap item
+            has already reached production readiness.
+
+      - name: Validate the reconstructed repository
+        id: validate
+        if: steps.codex.outcome == 'success'
+        run: |
+          set -euo pipefail
+
+          ./mvnw --batch-mode --no-transfer-progress clean verify
+
+          temp_dir="$(mktemp -d)"
+          compiler="compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar"
+          java -jar "$compiler" convert-as examples/hello.as "$temp_dir/hello.as4"
+          java -jar "$compiler" check "$temp_dir/hello.as4"
+
+          dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj --configuration Release
+          dotnet run --project ide/fsharp/As4.Workspace/As4.Workspace.fsproj --configuration Release -- inspect .
+          dotnet run --project frameworks/fsharp/tests/As4.GameFramework.Tests.fsproj --configuration Release
+
+          npm ci --prefix ide/theia --no-audit --no-fund
+          npm run build --prefix ide/theia
+
+          haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src \
+            -cp modules/haxe/test -main TestMain --interp
+
+          npm ci --prefix libraries/coffeescript
+          npm run build --prefix libraries/coffeescript
+          npm test --prefix libraries/coffeescript
+
+          gfortran -std=f2008 -Wall -Wextra -Werror \
+            libraries/fortran/src/as4_math.f90 \
+            libraries/fortran/test/test_as4_math.f90 -o "$RUNNER_TEMP/as4-fortran-test"
+          "$RUNNER_TEMP/as4-fortran-test"
+
+          npm ci --prefix libraries/livescript
+          npm test --prefix libraries/livescript
+          gradle -p libraries/jvm test
+
+          (cd libraries/dart-plugin-manifest && dart pub get && dart run test/plugin_descriptor_test.dart)
+          (cd libraries/dart && dart pub get && dart run tool/test.dart)
+          (cd frameworks/dart && dart pub get && dart run tool/test.dart)
+
+          node --check libraries/jscript/src/as4-windows-build-environment.js
+          node --check libraries/jscript/test/smoke.js
+
+          julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+          julia --project=libraries/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+
+          policy_dir="$(mktemp -d)"
+          fsharp="ide/theia/plugins/as4-language-client/server/fsharp-workspace/As4.Workspace.dll"
+          java -jar "$compiler" policy keygen "$policy_dir/private.pem" "$policy_dir/public.pem"
+          dotnet "$fsharp" policy-template xsp basic ci-basic "Basic CI policy" > "$policy_dir/basic.xsp"
+          dotnet "$fsharp" policy-template xspx strict ci-strict "Strict CI policy" > "$policy_dir/strict.xspx"
+          java -jar "$compiler" policy compile "$policy_dir/ci.xspb" \
+            "$policy_dir/private.pem" "$policy_dir/public.pem" \
+            "$policy_dir/basic.xsp" "$policy_dir/strict.xspx"
+          java -jar "$compiler" policy verify "$policy_dir/ci.xspb" "$policy_dir/public.pem" \
+            | grep -q '"maxArtifactBytes": 16777216'
+
+      - name: Create a draft pull request with the reconstruction
+        if: always() && steps.codex.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_OUTCOME: ${{ steps.validate.outcome }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Codex completed without producing repository changes; no PR was created."
+            exit 0
+          fi
+
+          branch_name="ai/as4-reconstruction-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch_name"
+          git add -A
+          git commit -m "Reconstruct AS4 implementation from project specifications"
+          git push --set-upstream origin "$branch_name"
+
+          cat > "$RUNNER_TEMP/as4-pr-body.md" <<EOF
+          This draft pull request contains the AI-assisted AS4 reconstruction generated from the selected branch.
+
+          - **Source branch:** \`${GITHUB_REF_NAME}\`
+          - **Post-reconstruction validation:** \`${VERIFY_OUTCOME:-not-run}\`
+          - **Workflow run:** ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          Please review the complete diff carefully. This workflow does not merge changes automatically. If validation failed, inspect the failing job output and request another focused reconstruction pass before merging.
+          EOF
+
+          gh pr create \
+            --draft \
+            --base "$GITHUB_REF_NAME" \
+            --head "$branch_name" \
+            --title "AI-assisted AS4 reconstruction" \
+            --body-file "$RUNNER_TEMP/as4-pr-body.md"
