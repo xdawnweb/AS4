@@ -18,6 +18,28 @@
 *.zip
 *.tar.gz
 *.rar
+*.swc
+*.fxpl
+*.swf
+*.swz
+*.air
+target/
+libraries/jvm/.gradle/
+libraries/jvm/build/
+node_modules/
+dist/
+.theia/
+ide/theia/lib/
+ide/theia/src-gen/
+ide/theia/plugins/as4-language-client/media/
+ide/theia/plugins/as4-language-client/server/fsharp-workspace/
+ide/fsharp/**/bin/
+ide/fsharp/**/obj/
+modules/julia/Manifest.toml
+libraries/julia/Manifest.toml
+modules/haxe/ui/openfl/build/
+frameworks/fsharp/**/bin/
+frameworks/fsharp/**/obj/
 
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*

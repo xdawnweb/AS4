@@ -1,0 +1,21 @@
+{
+  "roots": [
+    "as4_dart_frameworks"
+  ],
+  "packages": [
+    {
+      "name": "as4_dart_frameworks",
+      "version": "0.1.0",
+      "dependencies": [
+        "as4_dart_libraries"
+      ],
+      "devDependencies": []
+    },
+    {
+      "name": "as4_dart_libraries",
+      "version": "0.1.0",
+      "dependencies": []
+    }
+  ],
+  "configVersion": 1
+}

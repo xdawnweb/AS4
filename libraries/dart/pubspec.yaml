@@ -1,0 +1,6 @@
+name: as4_dart_libraries
+description: Optional Dart utility packages for Xdawn AS4 host applications.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'

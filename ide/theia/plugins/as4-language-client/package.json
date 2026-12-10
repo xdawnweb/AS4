@@ -1,0 +1,174 @@
+{
+  "name": "@xdawn/as4-language-client",
+  "publisher": "xdawn",
+  "displayName": "Xdawn AS4 Language Support",
+  "description": "AS4 language support and compiler commands for the Xdawn Theia IDE",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "main": "./dist/extension.js",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:as4",
+    "onCommand:as4.openGeometryWorkbench",
+    "onCommand:as4.packageFxpl",
+    "onCommand:as4.packageSwc",
+    "onCommand:as4.compileSwf",
+    "onCommand:as4.packageSwz",
+    "onCommand:as4.packageAir",
+    "onCommand:as4.inspectWorkspace",
+    "onCommand:as4.createSecurityPolicy",
+    "onCommand:as4.generateSecurityKeys",
+    "onCommand:as4.compileSecurityPolicy",
+    "onCommand:as4.addSecurityPolicyLayer",
+    "onCommand:as4.verifySecurityPolicy"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "as4",
+        "aliases": [
+          "AS4",
+          "Xdawn ActionScript 4"
+        ],
+        "extensions": [
+          ".as4"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "xsp",
+        "aliases": ["Xdawn Security Policy"],
+        "extensions": [".xsp"]
+      },
+      {
+        "id": "xspx",
+        "aliases": ["Advanced Xdawn Security Policy"],
+        "extensions": [".xspx"]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "as4",
+        "scopeName": "source.as4",
+        "path": "./syntaxes/as4.tmLanguage.json"
+      },
+      {
+        "language": "xsp",
+        "scopeName": "source.xsp",
+        "path": "./syntaxes/xsp.tmLanguage.json"
+      },
+      {
+        "language": "xspx",
+        "scopeName": "text.xml.xspx",
+        "path": "./syntaxes/xspx.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "as4.checkFile",
+        "title": "AS4: Check Current File"
+      },
+      {
+        "command": "as4.runFile",
+        "title": "AS4: Run Current File"
+      },
+      {
+        "command": "as4.openGeometryWorkbench",
+        "title": "AS4: Open Geometry Workbench"
+      },
+      {
+        "command": "as4.packageFxpl",
+        "title": "AS4: Package Framework as FXPL"
+      },
+      {
+        "command": "as4.packageSwc",
+        "title": "AS4: Package Compiled Library as SWC"
+      },
+      {
+        "command": "as4.compileSwf",
+        "title": "AS4: Compile Current File to SWF"
+      },
+      {
+        "command": "as4.packageSwz",
+        "title": "AS4: Create AS4 SWF Cache as SWZ"
+      },
+      {
+        "command": "as4.packageAir",
+        "title": "AS4: Compile and Package as Adobe AIR"
+      },
+      {
+        "command": "as4.inspectWorkspace",
+        "title": "AS4: Inspect Workspace (F#)"
+      },
+      {
+        "command": "as4.createSecurityPolicy",
+        "title": "AS4: Create Security Policy Draft (IDE/F#)"
+      },
+      {
+        "command": "as4.generateSecurityKeys",
+        "title": "AS4: Generate Policy Signing Keys"
+      },
+      {
+        "command": "as4.compileSecurityPolicy",
+        "title": "AS4: Compile and Sign Security Policy Layers"
+      },
+      {
+        "command": "as4.addSecurityPolicyLayer",
+        "title": "AS4: Add a Signed Security Policy Layer"
+      },
+      {
+        "command": "as4.verifySecurityPolicy",
+        "title": "AS4: Verify Security Policy Signature"
+      }
+    ],
+    "configuration": {
+      "title": "Xdawn AS4",
+      "properties": {
+        "as4.juliaServiceUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8765",
+          "description": "Loopback URL of the AS4 Julia analysis service."
+        },
+        "as4.haxeSourcePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to modules/haxe/src, required for SWF compilation and AS4 SWZ cache generation."
+        },
+        "as4.airSdkPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the AIR SDK root containing bin/adt; alternatively set AIR_SDK_HOME or AS4_ADT_BIN."
+        },
+        "as4.securityPrivateKeyPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Path to the Ed25519 PKCS#8 private key used to sign XSPB policy bundles. Keep this file private."
+        },
+        "as4.securityTrustedPublicKeyPath": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Path to the trusted Ed25519 public key used to verify XSPB security policy bundles."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check:types": "tsc -p tsconfig.json",
+    "build": "npm run check:types && esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node18 --external:vscode --outfile=dist/extension.js"
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.95.0",
+    "esbuild": "0.28.2"
+  }
+}

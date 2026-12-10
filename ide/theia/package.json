@@ -1,0 +1,58 @@
+{
+  "name": "xdawn-as4-theia-ide",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "workspaces": [
+    "plugins/as4-language-client",
+    "packages/as4-locales"
+  ],
+  "theia": {
+    "target": "browser",
+    "frontend": {
+      "config": {
+        "applicationName": "Xdawn AS4",
+        "defaultLocale": "en",
+        "preferences": {
+          "editor.tabSize": 4,
+          "editor.insertSpaces": true,
+          "files.autoSave": "off"
+        }
+      }
+    }
+  },
+  "theiaPluginsDir": "plugins",
+  "scripts": {
+    "build:server": "bash scripts/build-server.sh",
+    "build:haxe-ui": "bash scripts/build-haxe-ui.sh",
+    "build:plugin": "npm --workspace @xdawn/as4-language-client run build",
+    "build:locales": "npm --workspace @xdawn/as4-locales run build",
+    "build": "npm run build:server && npm run build:haxe-ui && npm run build:plugin && npm run build:locales && theia build --mode development",
+    "start": "theia start --hostname 127.0.0.1 --port 3000 --plugins=local-dir:$(pwd)/plugins",
+    "clean": "theia clean"
+  },
+  "dependencies": {
+    "@theia/core": "1.77.1",
+    "@theia/editor": "1.77.1",
+    "@theia/filesystem": "1.77.1",
+    "@theia/markers": "1.77.1",
+    "@theia/messages": "1.77.1",
+    "@theia/mini-browser": "1.77.1",
+    "@theia/monaco": "1.77.1",
+    "@theia/navigator": "1.77.1",
+    "@theia/outline-view": "1.77.1",
+    "@theia/plugin-ext": "1.77.1",
+    "@theia/plugin-ext-vscode": "1.77.1",
+    "@theia/preferences": "1.77.1",
+    "@theia/search-in-workspace": "1.77.1",
+    "@theia/terminal": "1.77.1",
+    "@theia/workspace": "1.77.1"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.77.1",
+    "typescript": "5.8.3"
+  },
+  "engines": {
+    "node": ">=26.14.0"
+  }
+}

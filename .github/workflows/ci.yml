@@ -1,0 +1,151 @@
+name: AS4 CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+      - name: Verify ActionScript source conversion
+        run: |
+          temp_dir="$(mktemp -d)"
+          java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar \
+            convert-as examples/hello.as "$temp_dir/hello.as4"
+          java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar \
+            check "$temp_dir/hello.as4"
+
+  verify-ide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ide/theia/package-lock.json
+      - uses: HaxeFoundation/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - name: Install HaxeUI HTML5 backend
+        run: |
+          haxelib install haxeui-core
+          haxelib install haxeui-html5
+      - name: Install IDE dependencies
+        run: npm ci --prefix ide/theia --no-audit --no-fund
+      - name: Validate F# workspace inspection output
+        run: |
+          dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj --configuration Release
+          dotnet run --project ide/fsharp/As4.Workspace/As4.Workspace.fsproj --configuration Release -- inspect .
+      - name: Test F# game framework
+        run: dotnet run --project frameworks/fsharp/tests/As4.GameFramework.Tests.fsproj --configuration Release
+      - name: Build IDE and language extension
+        run: npm run build --prefix ide/theia
+      - name: Verify F# policy templates with Java policy compiler
+        run: |
+          temp_dir="$(mktemp -d)"
+          compiler="compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar"
+          fsharp="ide/theia/plugins/as4-language-client/server/fsharp-workspace/As4.Workspace.dll"
+          java -jar "$compiler" policy keygen "$temp_dir/private.pem" "$temp_dir/public.pem"
+          dotnet "$fsharp" policy-template xsp basic ci-basic "Basic CI policy" > "$temp_dir/basic.xsp"
+          dotnet "$fsharp" policy-template xspx strict ci-strict "Strict CI policy" > "$temp_dir/strict.xspx"
+          java -jar "$compiler" policy compile "$temp_dir/ci.xspb" \
+            "$temp_dir/private.pem" "$temp_dir/public.pem" \
+            "$temp_dir/basic.xsp" "$temp_dir/strict.xspx"
+          java -jar "$compiler" policy verify "$temp_dir/ci.xspb" "$temp_dir/public.pem" \
+            | grep -q '"maxArtifactBytes": 16777216'
+
+  verify-haxe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: HaxeFoundation/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+      - name: Install HaxeUI HTML5 backend
+        run: |
+          haxelib install haxeui-core
+          haxelib install haxeui-html5
+      - name: Test Haxe geometry module
+        run: haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src -cp modules/haxe/test -main TestMain --interp
+      - name: Compile HaxeUI workbench
+        run: npm run build:haxe-ui --prefix ide/theia
+
+  verify-host-libraries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Test CoffeeScript libraries
+        run: |
+          npm ci --prefix libraries/coffeescript
+          npm run build --prefix libraries/coffeescript
+          npm test --prefix libraries/coffeescript
+      - name: Test Fortran math library
+        run: |
+          gfortran -std=f2008 -Wall -Wextra -Werror \
+            libraries/fortran/src/as4_math.f90 \
+            libraries/fortran/test/test_as4_math.f90 -o /tmp/as4-fortran-test
+          /tmp/as4-fortran-test
+      - name: Test LiveScript library
+        run: |
+          npm ci --prefix libraries/livescript
+          npm test --prefix libraries/livescript
+      - name: Test Java and Kotlin library
+        run: gradle -p libraries/jvm test
+      - name: Test Dart plugin manifest library
+        working-directory: libraries/dart-plugin-manifest
+        run: |
+          dart pub get
+          dart run test/plugin_descriptor_test.dart
+      - name: Test Dart game framework
+        working-directory: frameworks/dart
+        run: |
+          dart pub get
+          dart run tool/test.dart
+      - name: Check Windows JScript syntax
+        run: |
+          node --check libraries/jscript/src/as4-windows-build-environment.js
+          node --check libraries/jscript/test/smoke.js
+
+  verify-julia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13.4'
+      - name: Test Julia numerical module
+        run: julia --project=modules/julia -e 'using Pkg; Pkg.test()'
+      - name: Test Julia source manifest library
+        run: julia --project=libraries/julia -e 'using Pkg; Pkg.test()'
