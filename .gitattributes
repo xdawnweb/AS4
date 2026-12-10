@@ -1,5 +1,7 @@
 *.java linguist-language=Java
+*.java text eol=lf
 *.jav linguist-language=Java
+*.jav text eol=lf
 *.jar linguist-language=Java
 *.class linguist-language=Java
 *.ear linguist-language=Java
