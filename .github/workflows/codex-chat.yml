@@ -1,0 +1,86 @@
+name: Codex chat
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  codex:
+    if: >-
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '/codex') &&
+      (
+        github.event.comment.author_association == 'OWNER' ||
+        github.event.comment.author_association == 'MEMBER' ||
+        github.event.comment.author_association == 'COLLABORATOR'
+      )
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get PR branch and prompt
+        id: pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.comment.body || "";
+            const match = body.match(/^\/codex(?:\s+([\s\S]*))?$/i);
+
+            if (!match || !match[1]?.trim()) {
+              core.setFailed("Use: /codex describe the requested change");
+              return;
+            }
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.issue.number,
+            });
+
+            // برای جلوگیری از دسترسی نوشتن به forkها
+            if (pr.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.setFailed("Codex فقط روی شاخه‌های همین مخزن اجرا می‌شود.");
+              return;
+            }
+
+            core.setOutput("branch", pr.head.ref);
+            core.setOutput("prompt", match[1].trim());
+
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Codex CLI
+        run: npm install -g @openai/codex
+
+      - name: Ask Codex to make changes
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CODEX_PROMPT: ${{ steps.pr.outputs.prompt }}
+        run: codex exec --full-auto "$CODEX_PROMPT"
+
+      - name: Commit and push changes
+        env:
+          BRANCH: ${{ steps.pr.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Codex تغییر قابل ثبت پیدا نکرد."
+            exit 0
+          fi
+
+          git commit -m "Apply Codex changes"
+          git push origin "HEAD:$BRANCH"
