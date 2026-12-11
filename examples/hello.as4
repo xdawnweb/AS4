@@ -1,0 +1,5 @@
+const answer = 40 + 2;
+let greeting = "The answer is";
+
+print(greeting);
+print(answer);

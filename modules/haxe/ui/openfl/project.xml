@@ -1,0 +1,10 @@
+<project>
+    <meta title="AS4 Geometry Workbench" packageName="org.xdawn.as4.workbench" version="0.1.0" />
+    <app main="Main" path="build" />
+    <window width="900" height="600" resizable="true" />
+    <source path="../../src" />
+    <source path="." />
+    <haxelib name="openfl" />
+    <haxelib name="haxeui-core" />
+    <haxelib name="haxeui-openfl" />
+</project>

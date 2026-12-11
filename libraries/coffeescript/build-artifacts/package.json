@@ -1,0 +1,10 @@
+{
+  "name": "@xdawn/as4-build-artifacts",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.coffee",
+  "scripts": {
+    "build": "coffee --compile --output dist src",
+    "test": "node -r coffeescript/register --test test/*.test.js"
+  }
+}

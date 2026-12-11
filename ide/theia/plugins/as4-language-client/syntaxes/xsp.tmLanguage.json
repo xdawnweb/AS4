@@ -1,0 +1,26 @@
+{
+  "scopeName": "source.xsp",
+  "patterns": [
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" }
+  ],
+  "repository": {
+    "strings": {
+      "name": "string.quoted.double.xsp",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.xsp", "match": "\\\\." }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.xsp",
+      "match": "\\b[0-9]+\\b"
+    },
+    "keywords": {
+      "name": "keyword.other.xsp",
+      "match": "\"(?:format|version|id|level|description|rules|requireSignedArtifacts|allowExternalNetwork|allowNativeExtensions|requireSafeXml|maxArtifactBytes)\"(?=\\s*:)"
+    }
+  }
+}

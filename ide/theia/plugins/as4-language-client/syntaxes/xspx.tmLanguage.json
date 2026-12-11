@@ -1,0 +1,30 @@
+{
+  "scopeName": "text.xml.xspx",
+  "patterns": [
+    {
+      "name": "comment.block.xml.xspx",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    {
+      "name": "meta.tag.xml.xspx",
+      "begin": "</?",
+      "end": "/?>",
+      "patterns": [
+        {
+          "name": "entity.name.tag.xml.xspx",
+          "match": "[A-Za-z_][A-Za-z0-9_.:-]*"
+        },
+        {
+          "name": "string.quoted.double.xml.xspx",
+          "begin": "\"",
+          "end": "\""
+        },
+        {
+          "name": "entity.other.attribute-name.xml.xspx",
+          "match": "[A-Za-z_][A-Za-z0-9_.:-]*(?=\\s*=)"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+name = "AS4SourceManifest"
+uuid = "60e39d64-6c8c-4a43-9dd7-c149cc32f963"
+version = "0.1.0"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

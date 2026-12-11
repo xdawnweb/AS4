@@ -1,0 +1,10 @@
+{
+  "name": "@xdawn/as4-source-index",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.coffee",
+  "scripts": {
+    "build": "coffee --compile --output dist src",
+    "test": "node -r coffeescript/register test/source-index.test.js"
+  }
+}

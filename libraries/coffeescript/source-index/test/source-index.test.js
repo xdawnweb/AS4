@@ -1,0 +1,10 @@
+const assert = require('node:assert/strict')
+const { createSourceIndex, normalizeSourcePath } = require('../src/index.coffee')
+
+const index = createSourceIndex(['src/Main.as4', 'legacy/Main.as'])
+assert.deepEqual(index.map(entry => entry.format), ['as', 'as4'])
+assert.ok(Object.isFrozen(index))
+assert.throws(() => normalizeSourcePath('../Main.as'), /parent segments/)
+assert.throws(() => createSourceIndex(['src/Main.as', 'src/main.as']), /Duplicate source path/)
+assert.throws(() => createSourceIndex(['src/Main.as4.bak']), /Unsupported/)
+console.log('CoffeeScript source-index tests passed.')

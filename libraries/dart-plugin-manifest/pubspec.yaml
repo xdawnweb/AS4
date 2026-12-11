@@ -1,0 +1,6 @@
+name: as4_dart_plugin_manifest
+description: Optional Dart metadata validation helpers for AS4 host-side plugin catalogs.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.3.0 <4.0.0'

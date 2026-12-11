@@ -1,0 +1,13 @@
+{
+  "name": "@xdawn/as4-livescript-diagnostics",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ls",
+  "scripts": {
+    "build": "lsc -c -o dist src/index.ls",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "livescript": "^1.6.0"
+  }
+}
