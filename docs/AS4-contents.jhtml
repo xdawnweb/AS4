@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xdawn ActionScript 4 — Repository Contents</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.6; }
+    body { max-width: 980px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1, h2, h3 { line-height: 1.25; }
+    code, pre { font-family: ui-monospace, monospace; }
+    code { overflow-wrap: anywhere; }
+    pre { padding: 1rem; overflow-x: auto; border: 1px solid #8886; border-radius: .5rem; }
+    table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+    th, td { border: 1px solid #8886; padding: .55rem .7rem; text-align: left; vertical-align: top; }
+    nav ul { padding-left: 1.25rem; }
+    .note { border-left: 4px solid #b65b32; padding: .7rem 1rem; background: #8881; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Xdawn ActionScript 4 (AS4)</h1>
+  <p><strong>Repository contents and implementation guide</strong></p>
+  <p>This document describes the current contents of the <code>xdawnweb/AS4</code> repository. It reflects the implemented prototype and its documented limitations; it is not a promise that every planned language feature is complete.</p>
+</header>
+
+<nav aria-label="Contents">
+  <h2>Contents</h2>
+  <ul>
+    <li><a href="#overview">Project overview</a></li>
+    <li><a href="#structure">Repository structure</a></li>
+    <li><a href="#compiler">Compiler and language implementation</a></li>
+    <li><a href="#modules">Haxe and Julia modules</a></li>
+    <li><a href="#libraries">Libraries and frameworks</a></li>
+    <li><a href="#ide">IDE and language tooling</a></li>
+    <li><a href="#security">Security policy system</a></li>
+    <li><a href="#packages">Build and package formats</a></li>
+    <li><a href="#build">Build and test</a></li>
+    <li><a href="#limits">Current limitations and roadmap</a></li>
+  </ul>
+</nav>
+
+<main>
+<section id="overview">
+  <h2>1. Project overview</h2>
+  <p>Xdawn AS4 is an early-stage programming-language project inspired by the ActionScript family. The repository currently contains a small Java-based language prototype, supporting modules, host-language libraries, package tooling, security-policy tooling, and a browser-based IDE.</p>
+  <p>AS4 is intended as an evolution in the ActionScript family, with compatibility and migration from AS3 treated as goals to be measured and implemented incrementally. Full AS3 compatibility is not currently provided.</p>
+  <p class="note"><strong>Implementation status:</strong> the project has a working prototype compiler/interpreter and several supporting tools. It is not yet a production compiler, a complete runtime, or a finished cross-language platform.</p>
+</section>
+
+<section id="structure">
+  <h2>2. Repository structure</h2>
+  <table>
+    <thead><tr><th>Path</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>compiler/java/</code></td><td>Java compiler, command-line interface, language processing and execution prototype.</td></tr>
+      <tr><td><code>language-server/java/</code> (and related Maven modules)</td><td>Java Language Server Protocol support used by the IDE.</td></tr>
+      <tr><td><code>modules/haxe/</code></td><td>Haxe geometry, mesh processing, animation/game foundations, packaging helpers, and HaxeUI workbench components.</td></tr>
+      <tr><td><code>modules/julia/</code></td><td>Julia numerical and mesh-analysis functions plus a local HTTP service and SQLite history.</td></tr>
+      <tr><td><code>libraries/</code></td><td>Reusable host-language libraries and build/metadata utilities. See <a href="../libraries/README.md">library catalog</a>.</td></tr>
+      <tr><td><code>frameworks/</code></td><td>Lifecycle-oriented game framework prototypes. See <a href="../frameworks/README.md">framework catalog</a>.</td></tr>
+      <tr><td><code>ide/theia/</code></td><td>TypeScript-based Eclipse Theia browser IDE and AS4 extension.</td></tr>
+      <tr><td><code>specification/</code></td><td>Language grammar, type rules, compiler IR, security policies, and package format specifications.</td></tr>
+      <tr><td><code>docs/</code></td><td>Architecture notes, design decisions, and project documentation.</td></tr>
+      <tr><td><code>examples/</code></td><td>Small AS4 and source-conversion examples used for manual checks and demonstrations.</td></tr>
+      <tr><td><code>scripts/</code></td><td>Repository automation, including framework package creation.</td></tr>
+      <tr><td><code>pom.xml</code> and <code>mvnw</code></td><td>Root Maven aggregator and Maven Wrapper for Java builds.</td></tr>
+      <tr><td><code>index.html</code></td><td>Simple browser launcher for the running Theia IDE; it does not start the backend.</td></tr>
+    </tbody>
+  </table>
+  <p>Some generated outputs, such as Maven <code>target/</code> folders and IDE bundles, are build products rather than maintained source files.</p>
+</section>
+
+<section id="compiler">
+  <h2>3. Compiler and language implementation</h2>
+  <p>The authoritative compiler and current language behavior are implemented in Java. The prototype uses a hand-written lexer and recursive-descent parser, builds an abstract syntax tree (AST), resolves names in source order, infers primitive types, reports source-positioned diagnostics, lowers valid programs to a source-located intermediate representation (IR), performs numeric constant folding, and interprets the IR.</p>
+  <p>The current grammar is intentionally small. It includes <code>let</code> and <code>const</code> declarations, <code>print(...)</code>, numeric/string/boolean literals, variable references, parentheses, unary minus, and basic arithmetic. See <a href="../specification/grammar/as4.ebnf">the EBNF grammar</a>, <a href="../specification/type-system/phase-2.md">Phase 2 type rules</a>, and <a href="../specification/compiler/phase-3-ir.md">Phase 3 IR notes</a>.</p>
+  <pre><code>let answer = 6 * 7;
+print(answer);</code></pre>
+  <p>The CLI supports checking and running supported source files, a constrained AS-to-AS4 source conversion, and selected package/build commands. The source converter is not a general AS2/AS3 compiler.</p>
+</section>
+
+<section id="modules">
+  <h2>4. Haxe and Julia modules</h2>
+  <h3>Haxe</h3>
+  <p>The Haxe module provides finite 3D vector operations, validated triangle meshes, a Wavefront OBJ reader, ASCII PLY output, and supporting animation/game-loop and packaging code. The HaxeUI workbench is embedded in the IDE. An optional OpenFL desktop scaffold supplies Flash-style APIs, but does not provide binary compatibility with Adobe ActionScript 3 libraries.</p>
+  <h3>Julia</h3>
+  <p>The Julia module, exposed as <code>AS4Numerics</code>, includes least-squares solving, gradient descent, finite-difference gradients, polynomial fitting, vertex transforms, triangle-mesh surface-area analysis, and OBJ/ASCII-STL conversion. A loopback HTTP service connects the geometry workbench to Julia and stores analysis history in SQLite.</p>
+  <p>CPU execution is tested. ARM64 CPU execution is supported by the declared portable CPU path, while vendor GPU backends (CUDA, OpenCL, AMDGPU, oneAPI, and Metal) are optional and require compatible hardware, drivers, packages, and separate validation. The Julia module is not currently an AI runtime.</p>
+  <p>Haxe and Julia are connected for the geometry workflow, but AS4 source code cannot yet import or call these host-language modules.</p>
+</section>
+
+<section id="libraries">
+  <h2>5. Libraries and frameworks</h2>
+  <p>The repository distinguishes a <em>library</em>, whose APIs are called by an application, from a <em>framework</em>, which owns a lifecycle or control flow and invokes application hooks.</p>
+  <p>The library catalog includes Java/Haxe motion tweening and fixed-step game-loop foundations; Julia numerical analysis; Haxe/Julia geometry; Java, Haxe, and Dart foundation APIs; and optional host tools written in CoffeeScript, LiveScript, JScript, Java/Kotlin, Fortran, and Dart. These auxiliary packages do not add AS4 syntax, imports, or runtime behavior.</p>
+  <p>The framework catalog currently contains early Java, Haxe, Dart, and F# game lifecycle implementations. They do not yet constitute a complete renderer, asset pipeline, or AS4-integrated game engine.</p>
+  <p>Details: <a href="../libraries/README.md">libraries/README.md</a> and <a href="../frameworks/README.md">frameworks/README.md</a>.</p>
+</section>
+
+<section id="ide">
+  <h2>6. IDE and language tooling</h2>
+  <p>The IDE is a TypeScript application built on Eclipse Theia. It runs in a browser and includes a VS Code-compatible AS4 extension, syntax highlighting for the current grammar, Java LSP diagnostics, and manual check/run commands. It also exposes GUI commands for supported SWF, SWZ, AIR, SWC, FXPL, and security-policy operations, plus an embedded HaxeUI geometry workbench.</p>
+  <p>An F# utility inspects workspace contents and helps generate policy drafts; it does not compile AS4 or change language semantics. The current IDE is browser-targeted: Electron packaging is not included yet. Code completion, go-to-definition, refactoring, debugging, and a production extension trust model remain future work.</p>
+  <p>See <a href="../ide/theia/README.md">the Theia IDE guide</a>.</p>
+</section>
+
+<section id="security">
+  <h2>7. Xdawn security policy system</h2>
+  <p>The project defines three policy artifacts:</p>
+  <ul>
+    <li><code>.xsp</code> — editable JSON policy source.</li>
+    <li><code>.xspx</code> — editable XML policy source.</li>
+    <li><code>.xspb</code> — signed binary policy bundle containing policy layers, protected with Ed25519 signatures.</li>
+  </ul>
+  <p>Java validates policy documents, combines layers using the most restrictive effective values, and signs/verifies bundles. F# provides IDE-oriented draft generation. Source drafts are not active policies by themselves; a bundle must be signed and verified against a trusted public key.</p>
+  <p><strong>Important boundary:</strong> policy parsing, layering, and signature verification exist, but the runtime does not yet enforce every declared network, output-signing, or native-extension restriction. Do not treat the current policy format as a complete runtime sandbox. Read <a href="../specification/security/policies.md">the security policy specification</a>.</p>
+</section>
+
+<section id="packages">
+  <h2>8. Build and package formats</h2>
+  <table>
+    <thead><tr><th>Format / target</th><th>Meaning in this repository</th></tr></thead>
+    <tbody>
+      <tr><td><code>.swc</code></td><td>Standard ZIP-based SWC layout with an already compiled <code>library.swf</code>, <code>catalog.xml</code>, and included source files. Packaging does not compile Java/Haxe/Julia sources into SWF.</td></tr>
+      <tr><td><code>.fxpl</code></td><td>Project-defined 7-Zip/LZMA2 framework source archive containing <code>fxpl.json</code> and <code>src/</code>.</td></tr>
+      <tr><td><code>.swf</code></td><td>Standard SWF/AVM2 output generated from the currently supported AS4 subset through the Haxe target. Ruffle compatibility is not yet verified.</td></tr>
+      <tr><td><code>.swz</code></td><td>Project-specific ZIP cache containing a manifest, digest, and SWF; it is not Adobe's signed SWZ format and must be extracted before loading the contained SWF in a player.</td></tr>
+      <tr><td><code>.air</code></td><td>Desktop AIR package produced through an external AIR SDK ADT and a PKCS#12 signing certificate.</td></tr>
+      <tr><td><code>.xspb</code></td><td>Signed Xdawn security policy bundle, not an application package.</td></tr>
+    </tbody>
+  </table>
+  <p>Exact commands, validation rules, and compatibility boundaries are in <a href="../specification/packages/formats.md">the package format specification</a>.</p>
+</section>
+
+<section id="build">
+  <h2>9. Build and test</h2>
+  <p>Primary documented toolchain requirements include Oracle JDK 25, Maven 3.10, Node.js 26 for the Theia IDE, Haxe 4.3.7+, .NET 10 for F# tooling, and Julia 1.13.4+. Check the root README and module guides for the exact versions and optional dependencies in your checkout.</p>
+  <h3>Verify Java modules</h3>
+  <pre><code>./mvnw clean verify</code></pre>
+  <h3>Build and start the IDE</h3>
+  <pre><code>npm ci --prefix ide/theia
+npm run build --prefix ide/theia
+npm start --prefix ide/theia</code></pre>
+  <p>Open <code>http://127.0.0.1:3000</code>. The Julia service and HaxeUI dependencies are started/installed separately when using the geometry workbench.</p>
+  <h3>Run a sample AS4 program</h3>
+  <pre><code>./mvnw -q -pl compiler/java -am package
+java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar run examples/hello.as4</code></pre>
+  <p>Refer to the root <a href="../README.md">README</a> for module-specific library tests, package commands, AIR environment variables, and optional GPU setup.</p>
+</section>
+
+<section id="limits">
+  <h2>10. Current limitations and roadmap</h2>
+  <ul>
+    <li>The language grammar and type system are still a constrained prototype; functions, classes, modules, reassignment, and a complete standard library are not implemented.</li>
+    <li>A production runtime/backend, memory model, concurrency model, and cross-language ABI remain open work.</li>
+    <li>AS3 compatibility and migration tooling are not complete; the source converter only handles a limited subset.</li>
+    <li>Host-language libraries are not yet importable from AS4 source.</li>
+    <li>GPU support is not claimed until each backend is validated on supported hardware.</li>
+    <li>IDE packaging for Electron and advanced editor features remain future work.</li>
+    <li>Full UI/rendering, animation/game authoring, 3D tooling, AI integration, and platform compatibility require additional implementation and tests.</li>
+  </ul>
+  <p>The root README is the best entry point for current build instructions and links to the detailed specifications. This document should be updated whenever repository structure, implementation status, or package contracts change.</p>
+</section>
+</main>
+
+<footer>
+  <hr>
+  <p><small>Xdawn AS4 repository documentation · <a href="https://github.com/xdawnweb/AS4">github.com/xdawnweb/AS4</a></small></p>
+</footer>
+</body>
+</html>
