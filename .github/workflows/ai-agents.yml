@@ -60,7 +60,7 @@ jobs:
 
     steps:
       - name: Check out the repository default branch
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
@@ -285,7 +285,7 @@ jobs:
 
       - name: Check out default branch
         if: needs.codex-chat.outputs.has_changes == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
