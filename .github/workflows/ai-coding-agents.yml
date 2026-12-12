@@ -4,21 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       agent:
-        description: "Choose the coding agent to run"
+        description: "Primary coding agent"
         required: true
         type: choice
         options:
           - codex
-          - claude
-          - gemini
-          - opencode-grok
+          - opencode
       prompt:
-        description: "Task for the selected coding agent"
+        description: "Task for the coding agent"
         required: true
         type: string
         default: "Inspect the AS4 repository and report its current build status. Do not make unrelated changes."
       opencode_model:
-        description: "OpenCode model ID (provider/model)"
+        description: "OpenCode model ID (provider/model), used when OpenCode is selected"
         required: false
         type: string
         default: "xai/grok-code-fast-1"
@@ -32,7 +30,7 @@ concurrency:
 
 jobs:
   run-agent:
-    name: Run ${{ inputs.agent }}
+    name: Run ${{ inputs.agent }} (ChatGPT fallback if Codex is unavailable)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -48,117 +46,82 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install selected coding agent
-        id: install
+      # OpenCode is installed as the sole fallback runtime as well as an
+      # independently selectable coding agent.
+      - name: Install OpenCode
         shell: bash
         run: |
           set -euo pipefail
-          case "${{ inputs.agent }}" in
-            codex)
-              npm install --global @openai/codex
-              codex --version
-              ;;
-            claude)
-              npm install --global @anthropic-ai/claude-code
-              claude --version
-              ;;
-            gemini)
-              npm install --global @google/gemini-cli
-              gemini --version
-              ;;
-            opencode-grok)
-              npm install --global opencode-ai
-              opencode --version
-              ;;
-            *)
-              echo "Unsupported agent selection" >&2
-              exit 2
-              ;;
-          esac
+          npm install --global @opencode/cli
+          opencode --version
 
-      - name: Run selected agent
-        id: agent
+      # Codex installation is deliberately non-fatal. If it cannot be
+      # installed (or later fails), OpenCode will run with the ChatGPT model.
+      - name: Install OpenAI Codex
+        id: codex_install
+        if: inputs.agent == 'codex'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global @openai/codex
+          codex --version
+
+      - name: Run Codex
+        id: codex_run
+        if: inputs.agent == 'codex' && steps.codex_install.outcome == 'success'
         continue-on-error: true
         shell: bash
         env:
-          SELECTED_AGENT: ${{ inputs.agent }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TASK_PROMPT: ${{ inputs.prompt }}
+        run: |
+          set -euo pipefail
+          test -n "${OPENAI_API_KEY:-}" || {
+            echo "::error::Set OPENAI_API_KEY in repository Actions secrets."
+            exit 1
+          }
+          codex exec --sandbox workspace-write "$TASK_PROMPT"
+
+      # ChatGPT is a hosted model, not a separately installable CLI/app on a
+      # GitHub runner. OpenCode supplies the coding-agent runtime and uses
+      # OpenAI's ChatGPT model as its model provider for this fallback.
+      - name: Run ChatGPT through OpenCode fallback
+        if: inputs.agent == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure')
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TASK_PROMPT: ${{ inputs.prompt }}
+        run: |
+          set -euo pipefail
+          test -n "${OPENAI_API_KEY:-}" || {
+            echo "::error::Codex was unavailable. Configure OPENAI_API_KEY to use the ChatGPT fallback through OpenCode."
+            exit 1
+          }
+          opencode run --model openai/chat-latest "$TASK_PROMPT"
+
+      - name: Run OpenCode (selected)
+        if: inputs.agent == 'opencode'
+        shell: bash
+        env:
           TASK_PROMPT: ${{ inputs.prompt }}
           OPENCODE_MODEL: ${{ inputs.opencode_model }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: |
           set -euo pipefail
-          case "$SELECTED_AGENT" in
-            codex)
-              test -n "${OPENAI_API_KEY:-}" || { echo "Missing OPENAI_API_KEY"; exit 1; }
-              codex exec --sandbox workspace-write "$TASK_PROMPT"
+          case "$OPENCODE_MODEL" in
+            openai/*)
+              test -n "${OPENAI_API_KEY:-}" || {
+                echo "::error::Set OPENAI_API_KEY for an OpenAI model."
+                exit 1
+              }
               ;;
-            claude)
-              test -n "${ANTHROPIC_API_KEY:-}" || { echo "Missing ANTHROPIC_API_KEY"; exit 1; }
-              claude -p "$TASK_PROMPT" --permission-mode acceptEdits
-              ;;
-            gemini)
-              test -n "${GEMINI_API_KEY:-}" || { echo "Missing GEMINI_API_KEY"; exit 1; }
-              gemini -p "$TASK_PROMPT" --approval-mode auto_edit
-              ;;
-            opencode-grok)
-              test -n "${XAI_API_KEY:-}" || { echo "Missing XAI_API_KEY"; exit 1; }
-              opencode run --model "$OPENCODE_MODEL" "$TASK_PROMPT"
+            xai/*)
+              test -n "${XAI_API_KEY:-}" || {
+                echo "::error::Set XAI_API_KEY for an xAI/Grok model."
+                exit 1
+              }
               ;;
           esac
-
-      # The ChatGPT fallback is a diagnostic assistant, not a second coding
-      # agent: it analyzes the failed setup/run and writes recovery guidance.
-      # It cannot sign in to the ChatGPT website or silently inherit a ChatGPT
-      # subscription. It requires an OpenAI API key in OPENAI_API_KEY.
-      - name: Ask ChatGPT for fallback diagnosis
-        if: steps.install.outcome == 'failure' || steps.agent.outcome == 'failure'
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          SELECTED_AGENT: ${{ inputs.agent }}
-          INSTALL_RESULT: ${{ steps.install.outcome }}
-          AGENT_RESULT: ${{ steps.agent.outcome }}
-          TASK_PROMPT: ${{ inputs.prompt }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
-            echo "ChatGPT fallback unavailable: configure OPENAI_API_KEY."
-            exit 1
-          fi
-
-          {
-            echo "Selected agent: $SELECTED_AGENT"
-            echo "Installation result: $INSTALL_RESULT"
-            echo "Execution result: $AGENT_RESULT"
-            echo "Requested task: $TASK_PROMPT"
-            echo
-            echo "Review the GitHub Actions log for the failure details."
-          } > /tmp/agent-failure-context.txt
-
-          CONTEXT="$(cat /tmp/agent-failure-context.txt)"
-          jq -n --arg input "The selected AI coding agent failed in GitHub Actions. Diagnose likely causes and give safe, concrete recovery steps. Do not claim to have changed the repository.\n\n$CONTEXT" \
-            '{model: "gpt-6", input: $input}' > /tmp/chatgpt-request.json
-
-          curl --fail-with-body --silent --show-error \
-            https://api.openai.com/v1/responses \
-            -H "Authorization: Bearer $OPENAI_API_KEY" \
-            -H "Content-Type: application/json" \
-            --data-binary @/tmp/chatgpt-request.json \
-            --output chatgpt-fallback-diagnosis.json
-
-      - name: Upload ChatGPT fallback diagnosis
-        if: always() && (steps.install.outcome == 'failure' || steps.agent.outcome == 'failure') && hashFiles('chatgpt-fallback-diagnosis.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: chatgpt-fallback-diagnosis
-          path: chatgpt-fallback-diagnosis.json
-          if-no-files-found: ignore
-
-      - name: Mark run as failed when the selected agent failed
-        if: steps.install.outcome == 'failure' || steps.agent.outcome == 'failure'
-        run: |
-          echo "The selected coding agent did not complete successfully. Check the ChatGPT fallback artifact (if configured) and the preceding logs."
-          exit 1
+          opencode run --model "$OPENCODE_MODEL" "$TASK_PROMPT"
