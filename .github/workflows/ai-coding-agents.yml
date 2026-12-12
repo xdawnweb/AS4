@@ -18,8 +18,8 @@ on:
         type: string
         default: "Inspect the AS4 repository and report its current build status. Do not make unrelated changes."
       opencode_model:
-        description: "OpenCode Console model (provider/model)"
-        required: false
+        description: "OpenCode model ID (provider/model)"
+        required: true
         type: string
         default: "opencode/gpt-6.2-sol"
 
@@ -36,8 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      id-token: write
       contents: read
+      id-token: write
 
     steps:
       - name: Checkout AS4
@@ -51,8 +51,6 @@ jobs:
         with:
           node-version: "22"
 
-      # CODEX: install and run Codex. On installation or execution failure,
-      # the workflow calls ChatGPT directly through the OpenAI API.
       - name: Install OpenAI Codex CLI
         id: codex_install
         if: inputs.service == 'codex'
@@ -61,6 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           npm install --global @openai/codex
+          command -v codex
           codex --version
 
       - name: Run OpenAI Codex
@@ -69,18 +68,19 @@ jobs:
         continue-on-error: true
         shell: bash
         env:
+          CODEX_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
-          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
-            echo "::error::Set OPENAI_API_KEY in repository Actions secrets."
+          if [[ -z "${CODEX_API_KEY:-}" ]]; then
+            echo "::error::Set OPENAI_API_KEY in repository Actions secrets. It is passed to Codex as CODEX_API_KEY."
             exit 1
           fi
           codex exec --sandbox workspace-write "$TASK_PROMPT"
 
-      # CHATGPT: independent hosted chatbot/API call, not installed via CLI
-      # and not routed through OpenCode.
+      # Independent ChatGPT API call. This runs when selected directly or
+      # automatically if Codex installation or execution fails.
       - name: Call ChatGPT directly
         if: inputs.service == 'chatgpt' || (inputs.service == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure'))
         shell: bash
@@ -95,23 +95,60 @@ jobs:
             exit 1
           fi
 
-          jq -n --arg prompt "$TASK_PROMPT" --arg service "$SELECTED_SERVICE" \
-            '{
-              model: "gpt-6.2-sol",
-              instructions: "You are ChatGPT assisting with the Xdawn ActionScript 4 (AS4) repository. Answer the user's task clearly. You are running as a standalone chatbot API call, not as a repository-editing agent. Do not claim to modify files or execute commands.",
-              input: ("Selected workflow service: " + $service + "\n\nUser request: " + $prompt)
-            }' > chatgpt-request.json
+          python3 - <<'PY'
+          import json
+          import os
+
+          payload = {
+              "model": "gpt-6.2-sol",
+              "instructions": (
+                  "You are ChatGPT assisting with the Xdawn ActionScript 4 (AS4) "
+                  "repository. Answer the user's task clearly. You are running as "
+                  "a standalone chatbot API call, not as a repository-editing agent. "
+                  "Do not claim to modify files or execute commands."
+              ),
+              "input": (
+                  "Selected workflow service: " + os.environ["SELECTED_SERVICE"]
+                  + "\n\nUser request: " + os.environ["TASK_PROMPT"]
+              ),
+          }
+          with open("chatgpt-request.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False)
+          PY
 
           curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 2 \
             https://api.openai.com/v1/responses \
             -H "Authorization: Bearer $OPENAI_API_KEY" \
             -H "Content-Type: application/json" \
             --data-binary @chatgpt-request.json \
             --output chatgpt-response.json
 
-          jq -r '[.output[]?.content[]? | select(.type == "output_text") | .text] | join("\n\n")' \
-            chatgpt-response.json > chatgpt-answer.txt
-          cat chatgpt-answer.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          with open("chatgpt-response.json", encoding="utf-8") as f:
+              response = json.load(f)
+
+          texts = []
+          for item in response.get("output", []):
+              for block in item.get("content", []):
+                  if block.get("type") == "output_text" and block.get("text"):
+                      texts.append(block["text"])
+
+          answer = "\n\n".join(texts).strip()
+          if not answer:
+              detail = response.get("error") or response.get("incomplete_details") or response
+              print("ChatGPT API returned no output text:", json.dumps(detail, ensure_ascii=False), file=sys.stderr)
+              sys.exit(1)
+
+          with open("chatgpt-answer.txt", "w", encoding="utf-8") as f:
+              f.write(answer + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("## ChatGPT response\n\n" + answer + "\n")
+          PY
 
       - name: Upload ChatGPT response
         if: always() && hashFiles('chatgpt-response.json') != ''
@@ -123,27 +160,38 @@ jobs:
             chatgpt-answer.txt
           if-no-files-found: ignore
 
-      # OPENCODE: its own CLI installation, OIDC sign-in and model execution.
       - name: Install OpenCode CLI
         if: inputs.service == 'opencode'
         shell: bash
         run: |
           set -euo pipefail
           npm install --global @opencode/cli
+          command -v opencode
           opencode --version
 
       - name: Sign in to OpenCode
+        id: opencode_signin
         if: inputs.service == 'opencode'
         env:
           AUDIENCE: https://opencode.ai/console
+        shell: bash
         run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC request token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+
           oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er .value)
           token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
             -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d subject_token_type=urn:ietf:params/oauth:token-type:jwt \
             -d client_id=sk_c10cadb0-2025-4474-995c-f914943709f4 \
-            -d subject_token="$oidc" | jq -r .access_token)
+            -d subject_token="$oidc" | jq -er .access_token)
+
+          if [[ -z "$token" || "$token" == "null" ]]; then
+            echo "::error::OpenCode token exchange returned an empty token."
+            exit 1
+          fi
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
 
@@ -155,4 +203,8 @@ jobs:
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
+          if [[ -z "${OPENCODE_API_KEY:-}" ]]; then
+            echo "::error::OpenCode sign-in did not provide OPENCODE_API_KEY."
+            exit 1
+          fi
           opencode run --model "$OPENCODE_MODEL" "$TASK_PROMPT"
