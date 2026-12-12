@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   run-agent:
-    name: Run ${{ inputs.agent }} (ChatGPT fallback if Codex installation fails)
+    name: Run ${{ inputs.agent }} (ChatGPT fallback if Codex is unavailable)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -43,8 +43,8 @@ jobs:
         with:
           node-version: "22"
 
-      # OpenCode is always installed first. It is the selectable second agent
-      # and the fallback runtime if Codex cannot be installed or executed.
+      # Install both requested coding-agent CLIs. OpenCode is also the
+      # fallback runtime when Codex installation or execution fails.
       - name: Install OpenCode
         shell: bash
         run: |
@@ -52,9 +52,10 @@ jobs:
           npm install --global @opencode/cli
           opencode --version
 
+      # A Codex installation error must not stop the workflow: OpenCode will
+      # provide the ChatGPT-model fallback below.
       - name: Install OpenAI Codex
         id: codex_install
-        if: inputs.agent == 'codex'
         continue-on-error: true
         shell: bash
         run: |
@@ -78,10 +79,8 @@ jobs:
           fi
           codex exec --sandbox workspace-write "$TASK_PROMPT"
 
-      # ChatGPT is not a separate CLI application that can be installed on a
-      # runner. OpenCode provides the agent runtime and calls an OpenAI ChatGPT
-      # model using OPENAI_API_KEY. The fallback runs if Codex install or run
-      # fails; it does not install Claude, Gemini, or any other agent.
+      # ChatGPT is a hosted model, not a separately installable CLI. OpenCode
+      # is the installed agent runtime that connects to the OpenAI model.
       - name: Run ChatGPT through OpenCode fallback
         if: inputs.agent == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure')
         shell: bash
@@ -96,16 +95,17 @@ jobs:
           fi
           opencode run --model openai/gpt-6.1-sol "$TASK_PROMPT"
 
-      - name: Run OpenCode (selected)
+      # OpenCode's default selection runs Grok through xAI.
+      - name: Run OpenCode with Grok
         if: inputs.agent == 'opencode'
         shell: bash
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
-          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
-            echo "::error::OPENAI_API_KEY is required to use the ChatGPT model through OpenCode."
+          if [[ -z "${XAI_API_KEY:-}" ]]; then
+            echo "::error::Set XAI_API_KEY in repository Actions secrets to run Grok through OpenCode."
             exit 1
           fi
-          opencode run --model openai/gpt-6.1-sol "$TASK_PROMPT"
+          opencode run --model xai/grok-code-fast-1 "$TASK_PROMPT"
