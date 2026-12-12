@@ -1,37 +1,43 @@
-name: AS4 AI Coding Agents
+name: AS4 AI Coding Services
 
 on:
   workflow_dispatch:
     inputs:
-      agent:
-        description: "Choose the coding agent"
+      service:
+        description: "Choose one independent AI service"
         required: true
         type: choice
         default: codex
         options:
           - codex
+          - chatgpt
           - opencode
       prompt:
-        description: "Task for the coding agent"
+        description: "Task or question for the selected service"
         required: true
         type: string
         default: "Inspect the AS4 repository and report its current build status. Do not make unrelated changes."
+      opencode_model:
+        description: "OpenCode Console model (provider/model)"
+        required: false
+        type: string
+        default: "opencode/gpt-6.2-sol"
 
 permissions:
   contents: read
 
 concurrency:
-  group: as4-ai-agent-${{ github.ref }}
+  group: as4-ai-service-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  run-agent:
-    name: Run ${{ inputs.agent }} (ChatGPT fallback if Codex is unavailable)
+  run-ai-service:
+    name: Run ${{ inputs.service }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      id-token: write
       contents: read
+      id-token: write
 
     steps:
       - name: Checkout AS4
@@ -40,23 +46,18 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
+        if: inputs.service == 'codex' || inputs.service == 'opencode'
         uses: actions/setup-node@v6
         with:
           node-version: "22"
 
-      # Install both requested coding-agent CLIs. OpenCode is also the
-      # fallback runtime when Codex installation or execution fails.
-      - name: Install OpenCode
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --global @opencode/cli
-          opencode --version
-
-      # A Codex installation error must not stop the workflow: OpenCode will
-      # provide the ChatGPT-model fallback below.
-      - name: Install OpenAI Codex
+      # ---------------------------------------------------------------
+      # CODEX: install and run the Codex CLI. If installation or execution
+      # fails, call ChatGPT separately through the OpenAI Responses API.
+      # ---------------------------------------------------------------
+      - name: Install OpenAI Codex CLI
         id: codex_install
+        if: inputs.service == 'codex'
         continue-on-error: true
         shell: bash
         run: |
@@ -66,7 +67,7 @@ jobs:
 
       - name: Run OpenAI Codex
         id: codex_run
-        if: inputs.agent == 'codex' && steps.codex_install.outcome == 'success'
+        if: inputs.service == 'codex' && steps.codex_install.outcome == 'success'
         continue-on-error: true
         shell: bash
         env:
@@ -75,16 +76,72 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${OPENAI_API_KEY:-}" ]]; then
-            echo "::error::OPENAI_API_KEY is missing; Codex cannot authenticate."
+            echo "::error::Set OPENAI_API_KEY in repository Actions secrets."
             exit 1
           fi
           codex exec --sandbox workspace-write "$TASK_PROMPT"
 
-      # Exchange the GitHub Actions OIDC identity for an OpenCode Console
-      # access token. This step is used by OpenCode itself and its fallback.
+      # ---------------------------------------------------------------
+      # CHATGPT: independent service call. ChatGPT itself is a hosted
+      # chatbot/API, not a CLI package that can be installed on a runner.
+      # This uses the OpenAI Responses API directly, not OpenCode.
+      # ---------------------------------------------------------------
+      - name: Call ChatGPT directly
+        if: inputs.service == 'chatgpt' || (inputs.service == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure'))
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TASK_PROMPT: ${{ inputs.prompt }}
+          SELECTED_SERVICE: ${{ inputs.service }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
+            echo "::error::Set OPENAI_API_KEY to call ChatGPT through the OpenAI API."
+            exit 1
+          fi
+
+          jq -n --arg prompt "$TASK_PROMPT" --arg service "$SELECTED_SERVICE" \
+            '{
+              model: "gpt-6.2-sol",
+              instructions: "You are ChatGPT assisting with the Xdawn ActionScript 4 (AS4) repository. Answer the user's task clearly. You are running as a standalone chatbot API call, not as a repository-editing agent. Do not claim to modify files or execute commands.",
+              input: ("Selected workflow service: " + $service + "\n\nUser request: " + $prompt)
+            }' > chatgpt-request.json
+
+          curl --fail-with-body --silent --show-error \
+            https://api.openai.com/v1/responses \
+            -H "Authorization: Bearer $OPENAI_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data-binary @chatgpt-request.json \
+            --output chatgpt-response.json
+
+          jq -r '[.output[]?.content[]? | select(.type == "output_text") | .text] | join("\n\n")' \
+            chatgpt-response.json > chatgpt-answer.txt
+          cat chatgpt-answer.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ChatGPT response
+        if: always() && hashFiles('chatgpt-response.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-response
+          path: |
+            chatgpt-response.json
+            chatgpt-answer.txt
+          if-no-files-found: ignore
+
+      # ---------------------------------------------------------------
+      # OPENCODE: install and authenticate OpenCode independently using
+      # the GitHub Actions OIDC token exchange supplied for OpenCode Console.
+      # ---------------------------------------------------------------
+      - name: Install OpenCode CLI
+        if: inputs.service == 'opencode'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global @opencode/cli
+          opencode --version
+
       - name: Sign in to OpenCode
-        id: opencode_signin
-        if: inputs.agent == 'opencode' || (inputs.agent == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure'))
+        if: inputs.service == 'opencode'
         env:
           AUDIENCE: https://opencode.ai/console
         shell: bash
@@ -100,34 +157,12 @@ jobs:
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
 
-      # ChatGPT is a hosted model, not a separately installable CLI. OpenCode
-      # is the installed agent runtime that connects to the OpenAI model.
-      - name: Run ChatGPT through OpenCode fallback
-        if: inputs.agent == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure')
+      - name: Run OpenCode
+        if: inputs.service == 'opencode'
         shell: bash
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENCODE_MODEL: ${{ inputs.opencode_model }}
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
-          if [[ -z "${OPENAI_API_KEY:-}" ]]; then
-            echo "::error::Codex is unavailable and OPENAI_API_KEY is not configured for the ChatGPT fallback."
-            exit 1
-          fi
-          opencode run --model openai/gpt-6.1-sol "$TASK_PROMPT"
-
-      # OpenCode's selectable model runs Grok through xAI.
-      - name: Run OpenCode with Grok
-        if: inputs.agent == 'opencode'
-        shell: bash
-        env:
-          OPENCODE_API_KEY: ${{ env.OPENCODE_API_KEY }}
-          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-          TASK_PROMPT: ${{ inputs.prompt }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${XAI_API_KEY:-}" ]]; then
-            echo "::error::Set XAI_API_KEY in repository Actions secrets to run Grok through OpenCode."
-            exit 1
-          fi
-          opencode run --model xai/grok-code-fast-1 "$TASK_PROMPT"
+          opencode run --model "$OPENCODE_MODEL" "$TASK_PROMPT"
