@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
+      id-token: write
       contents: read
 
     steps:
@@ -79,6 +80,26 @@ jobs:
           fi
           codex exec --sandbox workspace-write "$TASK_PROMPT"
 
+      # Exchange the GitHub Actions OIDC identity for an OpenCode Console
+      # access token. This step is used by OpenCode itself and its fallback.
+      - name: Sign in to OpenCode
+        id: opencode_signin
+        if: inputs.agent == 'opencode' || (inputs.agent == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure'))
+        env:
+          AUDIENCE: https://opencode.ai/console
+        shell: bash
+        run: |
+          set -euo pipefail
+          oidc="$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er .value)"
+          token="$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=sk_c10cadb0-2025-4474-995c-f914943709f4 \
+            -d subject_token="$oidc" | jq -er .access_token)"
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
       # ChatGPT is a hosted model, not a separately installable CLI. OpenCode
       # is the installed agent runtime that connects to the OpenAI model.
       - name: Run ChatGPT through OpenCode fallback
@@ -95,11 +116,12 @@ jobs:
           fi
           opencode run --model openai/gpt-6.1-sol "$TASK_PROMPT"
 
-      # OpenCode's default selection runs Grok through xAI.
+      # OpenCode's selectable model runs Grok through xAI.
       - name: Run OpenCode with Grok
         if: inputs.agent == 'opencode'
         shell: bash
         env:
+          OPENCODE_API_KEY: ${{ env.OPENCODE_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           TASK_PROMPT: ${{ inputs.prompt }}
         run: |
