@@ -36,8 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: read
       id-token: write
+      contents: read
 
     steps:
       - name: Checkout AS4
@@ -51,10 +51,8 @@ jobs:
         with:
           node-version: "22"
 
-      # ---------------------------------------------------------------
-      # CODEX: install and run the Codex CLI. If installation or execution
-      # fails, call ChatGPT separately through the OpenAI Responses API.
-      # ---------------------------------------------------------------
+      # CODEX: install and run Codex. On installation or execution failure,
+      # the workflow calls ChatGPT directly through the OpenAI API.
       - name: Install OpenAI Codex CLI
         id: codex_install
         if: inputs.service == 'codex'
@@ -81,11 +79,8 @@ jobs:
           fi
           codex exec --sandbox workspace-write "$TASK_PROMPT"
 
-      # ---------------------------------------------------------------
-      # CHATGPT: independent service call. ChatGPT itself is a hosted
-      # chatbot/API, not a CLI package that can be installed on a runner.
-      # This uses the OpenAI Responses API directly, not OpenCode.
-      # ---------------------------------------------------------------
+      # CHATGPT: independent hosted chatbot/API call, not installed via CLI
+      # and not routed through OpenCode.
       - name: Call ChatGPT directly
         if: inputs.service == 'chatgpt' || (inputs.service == 'codex' && (steps.codex_install.outcome != 'success' || steps.codex_run.outcome == 'failure'))
         shell: bash
@@ -128,10 +123,7 @@ jobs:
             chatgpt-answer.txt
           if-no-files-found: ignore
 
-      # ---------------------------------------------------------------
-      # OPENCODE: install and authenticate OpenCode independently using
-      # the GitHub Actions OIDC token exchange supplied for OpenCode Console.
-      # ---------------------------------------------------------------
+      # OPENCODE: its own CLI installation, OIDC sign-in and model execution.
       - name: Install OpenCode CLI
         if: inputs.service == 'opencode'
         shell: bash
@@ -144,16 +136,14 @@ jobs:
         if: inputs.service == 'opencode'
         env:
           AUDIENCE: https://opencode.ai/console
-        shell: bash
         run: |
-          set -euo pipefail
-          oidc="$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er .value)"
-          token="$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
             -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
             -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
             -d client_id=sk_c10cadb0-2025-4474-995c-f914943709f4 \
-            -d subject_token="$oidc" | jq -er .access_token)"
+            -d subject_token="$oidc" | jq -r .access_token)
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
 
