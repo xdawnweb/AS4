@@ -27,13 +27,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version: "26.14.0"
           cache: npm
-          cache-dependency-path: |
-            web/nextjs/package-lock.json
-            ide/theia/package-lock.json
+          cache-dependency-path: ide/theia/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
