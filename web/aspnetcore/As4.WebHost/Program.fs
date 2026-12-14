@@ -65,8 +65,7 @@ let main =
                             let code, output, error = if command = "help" then
                                 runProcess "java" [ "-jar"; jar ] root
                             else runProcess "java" [ "-jar"; jar; command; temp ] root
-                            let! result = code |> ignore; Task.FromResult(Results.Ok {| exitCode = code; output = output + error |} :> IResult)
-                            return result
+                            return Results.Ok {| exitCode = code; output = output + error |}
                         finally
                             if File.Exists(temp) then File.Delete(temp)
                 elif tool = "julia" then
@@ -75,14 +74,7 @@ let main =
                     if request.Action = "info" then
                         return Results.Ok {| exitCode = 0; output = "Julia analysis module: " + juliaProject + Environment.NewLine + "Start the analysis service with julia --project=modules/julia modules/julia/bin/as4-julia-service.jl" |}
                     elif not (File.Exists(juliaScript)) then return Results.Problem("Julia analysis service script is missing.", statusCode = 503)
-                    else
-                        let temp = Path.Combine(Path.GetTempPath(), "as4-" + Guid.NewGuid().ToString("N") + ".jl")
-                        try
-                            do! File.WriteAllTextAsync(temp, request.Source)
-                            let code, output, error = runProcess "julia" [ "--project=" + juliaProject; temp ] root
-                            return Results.Ok {| exitCode = code; output = output + error |}
-                        finally
-                            if File.Exists(temp) then File.Delete(temp)
+                    else return Results.BadRequest {| error = "Raw Julia execution is disabled. Use the dedicated Julia analysis service API." |}
                 else return Results.NotFound()
         }) :> Task<IResult>) |> ignore
 
