@@ -1,10 +1,123 @@
 name: AS4 Web Build and Deploy
+
 on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "ide/**"
+      - "libraries/**"
+      - "frameworks/**"
+      - ".github/workflows/nextjs.yml"
+      - "CNAME"
   workflow_dispatch:
+
 permissions:
-  contents: read
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: as4-web-deploy
+  cancel-in-progress: false
+
 jobs:
-  paused:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - run: echo "AS4 web pipeline configuration is being updated."
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            web/nextjs/package-lock.json
+            ide/theia/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: HaxeFoundation/setup-haxe@v2
+        with:
+          haxe-version: "4.3.7"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.13.4"
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install native build tools
+        run: sudo apt-get update && sudo apt-get install -y gfortran
+      - name: Build Java compiler, language server, Java libraries and framework
+        run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+      - name: Build and test F# IDE workspace and framework
+        run: |
+          dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj -c Release
+          dotnet run --project frameworks/fsharp/tests/As4.GameFramework.Tests.fsproj -c Release
+      - name: Build Theia browser IDE
+        run: |
+          haxelib install haxeui-core
+          haxelib install haxeui-html5
+          npm ci --prefix ide/theia --no-audit --no-fund
+          npm run build --prefix ide/theia
+      - name: Build and test Haxe libraries and framework
+        run: haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src -cp modules/haxe/test -main TestMain --interp
+      - name: Build and test CoffeeScript library
+        run: |
+          npm ci --prefix libraries/coffeescript
+          npm run build --prefix libraries/coffeescript
+          npm test --prefix libraries/coffeescript
+      - name: Test LiveScript, JVM, Dart and Fortran libraries and frameworks
+        run: |
+          npm ci --prefix libraries/livescript
+          npm test --prefix libraries/livescript
+          gradle -p libraries/jvm test
+          (cd libraries/dart-plugin-manifest && dart pub get && dart run test/plugin_descriptor_test.dart)
+          (cd libraries/dart && dart pub get && dart run tool/test.dart)
+          (cd frameworks/dart && dart pub get && dart run tool/test.dart)
+          gfortran -std=f2008 -Wall -Wextra -Werror libraries/fortran/src/as4_math.f90 libraries/fortran/test/test_as4_math.f90 -o "$RUNNER_TEMP/as4-fortran-test"
+          "$RUNNER_TEMP/as4-fortran-test"
+      - name: Test Julia source library and analysis module
+        run: |
+          julia --project=libraries/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+          julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+      - name: Build Next.js static frontend
+        working-directory: web/nextjs
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: Publish static frontend to build/web branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pages"
+          cp -a web/nextjs/out/. "$RUNNER_TEMP/pages/"
+          cp CNAME "$RUNNER_TEMP/pages/CNAME"
+          git worktree add "$RUNNER_TEMP/web-branch" build/web 2>/dev/null || {
+            git fetch origin build/web || true
+            git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web 2>/dev/null || git worktree add --detach "$RUNNER_TEMP/web-branch"
+          }
+          find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/pages/." "$RUNNER_TEMP/web-branch/"
+          cd "$RUNNER_TEMP/web-branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy AS4 web frontend"
+            git push origin HEAD:build/web
+          fi
+      - name: Publish ASP.NET Core host artifact
+        run: dotnet publish web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o "$RUNNER_TEMP/as4-webhost"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: as4-webhost-linux-x64
+          path: ${{ runner.temp }}/as4-webhost/
+          if-no-files-found: error
