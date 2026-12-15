@@ -1,30 +1,44 @@
 # AS4 Web build
 
-The web application is split into two deployment targets:
+The web IDE is a combined application, not two unrelated demos:
 
-- `nextjs/`: TypeScript + Next.js static-export frontend, published to GitHub Pages.
-- `aspnetcore/As4.WebHost`: F# + ASP.NET Core API host for a machine/container that can run .NET 10 and the Java compiler. It is not deployed to GitHub Pages.
+- **Frontend:** the Next.js application in `build/web/nextjs`, written in TypeScript. It provides the browser shell, source editor and Java/Julia console UI.
+- **IDE foundation:** the actual AS4 browser workbench in `ide/theia`, including its TypeScript language extension, Java LSP/compiler commands, HaxeUI workbench and F# workspace tool. The web pipeline builds it and can embed its URL through `NEXT_PUBLIC_AS4_THEIA_URL`.
+- **Backend:** `build/web/aspnetcore/As4.WebHost`, written in F#, ASP.NET Core 10. It exposes the `/api` endpoints consumed by Next.js, invokes the existing Java AS4 compiler, and checks the existing Julia analysis service.
+- **Libraries/frameworks:** native host-language projects under the repository's `libraries/` and `frameworks/` folders are built/tested with their respective toolchains. They are not all transpiled to JavaScript or ActionScript.
 
-The current IDE source is `ide/theia` (Eclipse Theia, browser target). The pipeline builds it and stages its server distribution beside the API package; a real browser IDE session needs the server process, not only static HTML. Java compiler and the current Julia analysis module are built/validated with their native toolchains. Host-language libraries and frameworks are tested in the same CI job; they are not all converted into JavaScript.
+## Local build
 
-## Local frontend
+From the repository root:
 
 ```sh
-cd web/nextjs
+./mvnw --batch-mode clean verify
+dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj -c Release
+dotnet build frameworks/fsharp/tests/As4.GameFramework.Tests.fsproj -c Release
+haxelib install haxeui-core
+haxelib install haxeui-html5
+npm ci --prefix ide/theia
+npm run build --prefix ide/theia
+cd build/web/nextjs
 npm install
+npm run typecheck
 npm run build
 ```
 
-The static output is written to `web/nextjs/out`.
+The static Next.js files are written to `build/web/nextjs/out/`.
 
-## API host
+## F# web host
 
 ```sh
-dotnet publish web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o build/web-server/api
+dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o build/web/artifacts/api
 ```
 
-Set `AS4_WORKSPACE` to the checked-out repository root and `AS4_ALLOWED_ORIGINS` to a comma-separated origin allowlist. Do not expose compiler endpoints to untrusted users without authentication, rate limiting, and process/container isolation. Julia raw code execution is intentionally disabled.
+Set `AS4_WORKSPACE` to the repository root. Set `AS4_ALLOWED_ORIGINS` to the browser application's origin(s). The host expects the shaded Java compiler JAR at `compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar` (or `AS4_COMPILER_JAR`). The Julia status endpoint checks the existing loopback analysis service at `AS4_JULIA_HEALTH_URL` (default `http://127.0.0.1:8765/v1/health`).
 
-## Domain
+Julia is the numerical/geometry analysis toolchain, not an AS4 source compiler. The service intentionally does not execute arbitrary Julia code submitted by a browser.
 
-GitHub Pages custom domain is stored in `CNAME`. DNS at the domain provider must point to the GitHub Pages host; this repository cannot change DNS records at Open-Domains.
+## Deployment boundaries
+
+GitHub Pages can serve the static Next.js export and custom-domain CNAME, but it cannot run ASP.NET Core, the Java compiler, Julia, or the Theia server process. The workflow therefore deploys the static frontend and also publishes server/IDE build artifacts. For a fully interactive public IDE, deploy the ASP.NET Core host, Java compiler, Julia service and Theia server on a .NET/Node/Java/Julia-capable host, then set the Next.js API/IDE URLs at build time. Do not expose the compiler API publicly without authentication, rate limiting, and OS/container isolation.
+
+The custom-domain marker is at the repository root in `CNAME`. DNS must be configured at the domain provider and GitHub Pages must use the Actions deployment source.
