@@ -40,6 +40,7 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -55,7 +56,7 @@ jobs:
       - name: Install native build tools
         run: sudo apt-get update && sudo apt-get install -y gfortran
       - name: Build Java compiler, language server, Java libraries and framework
-        run: ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+        run: ./mvnw --batch-mode --no-transfer-progress verify
       - name: Build and test F# IDE workspace and framework
         run: |
           dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj -c Release
@@ -101,10 +102,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pages"
           cp -a build/web/nextjs/out/. "$RUNNER_TEMP/pages/"
           cp CNAME "$RUNNER_TEMP/pages/CNAME"
-          git worktree add "$RUNNER_TEMP/web-branch" build/web 2>/dev/null || {
-            git fetch origin build/web || true
-            git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web 2>/dev/null || git worktree add --detach "$RUNNER_TEMP/web-branch"
-          }
+          git fetch origin build/web:refs/remotes/origin/build/web 2>/dev/null || true
+          if git show-ref --verify --quiet refs/remotes/origin/build/web; then
+            git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web
+          else
+            git worktree add --detach "$RUNNER_TEMP/web-branch" HEAD
+            git -C "$RUNNER_TEMP/web-branch" switch --orphan build/web
+          fi
           find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
           cp -a "$RUNNER_TEMP/pages/." "$RUNNER_TEMP/web-branch/"
           cd "$RUNNER_TEMP/web-branch"
@@ -117,8 +121,29 @@ jobs:
           fi
       - name: Publish ASP.NET Core host artifact
         run: dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o "$RUNNER_TEMP/as4-webhost"
+      - name: Stage Theia browser workbench artifacts
+        run: |
+          mkdir -p "$RUNNER_TEMP/as4-theia"
+          cp -a ide/theia/browser-app "$RUNNER_TEMP/as4-theia/" 2>/dev/null || true
+          cp -a ide/theia/plugins "$RUNNER_TEMP/as4-theia/"
+          cp -a ide/theia/package.json "$RUNNER_TEMP/as4-theia/"
+          cp -a ide/theia/package-lock.json "$RUNNER_TEMP/as4-theia/"
+          tar -czf "$RUNNER_TEMP/as4-theia-server.tar.gz" -C "$RUNNER_TEMP" as4-theia
       - uses: actions/upload-artifact@v4
         with:
-          name: as4-webhost-linux-x64
-          path: ${{ runner.temp }}/as4-webhost/
+          name: as4-web-server-and-ide-linux-x64
+          path: |
+            ${{ runner.temp }}/as4-webhost/
+            ${{ runner.temp }}/as4-theia-server.tar.gz
           if-no-files-found: error
+
+  windows-jscript:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Test Windows JScript library
+        shell: cmd
+        run: cscript //nologo libraries\\jscript\\test\\smoke.js
