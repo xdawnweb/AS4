@@ -49,7 +49,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.101"
       - uses: HaxeFoundation/setup-haxe@v2
         with:
           haxe-version: "4.3.7"
