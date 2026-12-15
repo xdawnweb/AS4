@@ -109,7 +109,8 @@ let main =
                     if request.Action <> "info" then
                         return Results.BadRequest {| error = "Julia is the numerical analysis service, not an AS4 source compiler. Use the Julia analysis workbench commands." |}
                     else
-                        use client = new HttpClient(Timeout = TimeSpan.FromSeconds(5.0))
+                        use client = new HttpClient()
+                        client.Timeout <- TimeSpan.FromSeconds(5.0)
                         try
                             let! response = client.GetAsync(serviceUrl)
                             let! body = response.Content.ReadAsStringAsync()
