@@ -68,6 +68,32 @@ let main =
     app.MapGet("/api/health", Func<IResult>(fun () ->
         Results.Ok {| status = "ok"; service = "AS4 ASP.NET Core"; version = "0.2.0" |})) |> ignore
 
+    app.MapPost("/api/analysis/mesh", Func<HttpRequest, Task<IResult>>(fun request ->
+        task {
+            use reader = new StreamReader(request.Body)
+            let! body = reader.ReadToEndAsync()
+            if body.Length = 0 || body.Length > 2_000_000 then
+                return Results.BadRequest {| error = "Mesh JSON payload is required and must be at most 2 MB." |}
+            else
+                let configured = Environment.GetEnvironmentVariable("AS4_JULIA_ANALYSIS_URL")
+                let url =
+                    if String.IsNullOrWhiteSpace(configured) then
+                        "http://127.0.0.1:8765/v1/mesh/analyze"
+                    else configured
+                use client = new HttpClient()
+                client.Timeout <- TimeSpan.FromSeconds(15.0)
+                use payload = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+                try
+                    let! response = client.PostAsync(url, payload)
+                    let! responseBody = response.Content.ReadAsStringAsync()
+                    if response.IsSuccessStatusCode then
+                        return Results.Content(responseBody, "application/json")
+                    else
+                        return Results.Problem("Julia analysis service returned " + string (int response.StatusCode) + ": " + responseBody, statusCode = 503)
+                with error ->
+                    return Results.Problem("Julia analysis service is unavailable: " + error.Message, statusCode = 503)
+        }) :> Task<IResult>) |> ignore
+
     app.MapPost("/api/console/{tool}", Func<string, ConsoleRequest, Task<IResult>>(fun tool request ->
         task {
             if isNull request.Source || request.Source.Length > 200000 then
