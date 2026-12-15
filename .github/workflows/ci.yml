@@ -28,7 +28,7 @@ jobs:
           cache: maven
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.100'
       - name: Verify Maven modules
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
       - name: Verify ActionScript source conversion
@@ -54,7 +54,7 @@ jobs:
           cache: maven
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.100'
       - uses: actions/setup-node@v6
         with:
           node-version: '26.14.0'
@@ -217,7 +217,7 @@ jobs:
           cache: maven
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.100'
       - uses: actions/setup-node@v6
         with:
           node-version: '26.14.0'
