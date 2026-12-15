@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "web/**"
+      - "build/web/**"
       - "ide/**"
       - "libraries/**"
       - "frameworks/**"
@@ -85,7 +85,7 @@ jobs:
           julia --project=libraries/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
           julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
       - name: Build Next.js static frontend
-        working-directory: web/nextjs
+        working-directory: build/web/nextjs
         run: |
           npm install --no-audit --no-fund
           npm run typecheck
@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pages"
-          cp -a web/nextjs/out/. "$RUNNER_TEMP/pages/"
+          cp -a build/web/nextjs/out/. "$RUNNER_TEMP/pages/"
           cp CNAME "$RUNNER_TEMP/pages/CNAME"
           git worktree add "$RUNNER_TEMP/web-branch" build/web 2>/dev/null || {
             git fetch origin build/web || true
@@ -113,7 +113,7 @@ jobs:
             git push origin HEAD:build/web
           fi
       - name: Publish ASP.NET Core host artifact
-        run: dotnet publish web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o "$RUNNER_TEMP/as4-webhost"
+        run: dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o "$RUNNER_TEMP/as4-webhost"
       - uses: actions/upload-artifact@v4
         with:
           name: as4-webhost-linux-x64
