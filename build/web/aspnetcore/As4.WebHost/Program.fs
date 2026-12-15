@@ -1,7 +1,9 @@
 open System
 open System.Diagnostics
 open System.IO
+open System.Net.Http
 open System.Text.Json.Serialization
+open System.Threading.Tasks
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
 open Microsoft.Extensions.Hosting
@@ -18,33 +20,53 @@ let runProcess (fileName: string) (arguments: string list) (workingDirectory: st
         start.RedirectStandardError <- true
         start.UseShellExecute <- false
         start.CreateNoWindow <- true
-        for argument in arguments do start.ArgumentList.Add(argument)
+        for argument in arguments do
+            start.ArgumentList.Add(argument)
+
         use process = new Process(StartInfo = start)
-        let started = process.Start()
-        if not started then return (1, "", "Process could not be started.")
+        if not (process.Start()) then
+            return (1, "", "Process could not be started.")
         else
+            use timeout = new Threading.CancellationTokenSource(TimeSpan.FromSeconds(30.0))
             let stdout = process.StandardOutput.ReadToEndAsync()
             let stderr = process.StandardError.ReadToEndAsync()
-            do! process.WaitForExitAsync()
-            let! output = stdout
-            let! error = stderr
-            return (process.ExitCode, output, error)
+            try
+                do! process.WaitForExitAsync(timeout.Token)
+                let! output = stdout
+                let! error = stderr
+                return (process.ExitCode, output, error)
+            with :? OperationCanceledException ->
+                try process.Kill(true) with _ -> ()
+                return (124, "", "Compiler process exceeded the 30-second execution limit.")
     }
+
+let getWorkspaceRoot () =
+    let configured = Environment.GetEnvironmentVariable("AS4_WORKSPACE")
+    if String.IsNullOrWhiteSpace(configured) then
+        invalidOp "Set AS4_WORKSPACE to the checked-out AS4 repository root."
+    let root = Path.GetFullPath(configured)
+    if not (Directory.Exists(root)) then
+        invalidOp $"AS4_WORKSPACE does not exist: {root}"
+    root
 
 let main =
     let builder = WebApplication.CreateBuilder()
+
     builder.Services.AddCors(fun options ->
         options.AddDefaultPolicy(fun policy ->
-            let origins = Environment.GetEnvironmentVariable("AS4_ALLOWED_ORIGINS")
-            if String.IsNullOrWhiteSpace(origins) then
-                policy.WithOrigins("https://actionscript4.localplayer.dev") |> ignore
-            else
-                policy.WithOrigins(origins.Split(',', StringSplitOptions.RemoveEmptyEntries)) |> ignore
-            policy.AllowAnyHeader().AllowAnyMethod() |> ignore)) |> ignore
+            let configured = Environment.GetEnvironmentVariable("AS4_ALLOWED_ORIGINS")
+            let origins =
+                if String.IsNullOrWhiteSpace(configured) then
+                    [| "https://actionscript4.localplayer.dev" |]
+                else
+                    configured.Split(',', StringSplitOptions.RemoveEmptyEntries ||| StringSplitOptions.TrimEntries)
+            policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod() |> ignore)) |> ignore
+
     let app = builder.Build()
     app.UseCors() |> ignore
 
-    app.MapGet("/api/health", Func<IResult>(fun () -> Results.Ok {| status = "ok"; service = "AS4 ASP.NET Core"; version = "0.1.0" |})) |> ignore
+    app.MapGet("/api/health", Func<IResult>(fun () ->
+        Results.Ok {| status = "ok"; service = "AS4 ASP.NET Core"; version = "0.2.0" |})) |> ignore
 
     app.MapPost("/api/console/{tool}", Func<string, ConsoleRequest, Task<IResult>>(fun tool request ->
         task {
@@ -53,29 +75,52 @@ let main =
             elif request.Action <> "check" && request.Action <> "run" && request.Action <> "info" then
                 return Results.BadRequest {| error = "Unsupported console action." |}
             else
-                let root = Environment.GetEnvironmentVariable("AS4_WORKSPACE") |> fun value -> if String.IsNullOrWhiteSpace(value) then Directory.GetCurrentDirectory() else value
-                if tool = "java" then
-                    let jar = Path.Combine(root, "compiler", "java", "target", "as4-compiler-0.1.0-SNAPSHOT-all.jar")
-                    if not (File.Exists(jar)) then return Results.Problem("AS4 Java compiler JAR is not built on this server.", statusCode = 503)
+                let root =
+                    try getWorkspaceRoot()
+                    with error -> ""
+                if String.IsNullOrEmpty(root) then
+                    return Results.Problem("AS4_WORKSPACE is not configured for the web host.", statusCode = 503)
+                elif tool = "java" then
+                    let configuredJar = Environment.GetEnvironmentVariable("AS4_COMPILER_JAR")
+                    let jar =
+                        if String.IsNullOrWhiteSpace(configuredJar) then
+                            Path.Combine(root, "compiler", "java", "target", "as4-compiler-0.1.0-SNAPSHOT-all.jar")
+                        else Path.GetFullPath(configuredJar)
+                    if not (File.Exists(jar)) then
+                        return Results.Problem("AS4 Java compiler JAR is not built on this server.", statusCode = 503)
                     else
                         let temp = Path.Combine(Path.GetTempPath(), "as4-" + Guid.NewGuid().ToString("N") + ".as4")
                         try
                             do! File.WriteAllTextAsync(temp, request.Source)
-                            let command = if request.Action = "info" then "help" else request.Action
-                            let code, output, error = if command = "help" then
-                                runProcess "java" [ "-jar"; jar ] root
-                            else runProcess "java" [ "-jar"; jar; command; temp ] root
+                            let arguments =
+                                match request.Action with
+                                | "info" -> [ "-jar"; jar ]
+                                | action -> [ "-jar"; jar; action; temp ]
+                            let! (code, output, error) = runProcess "java" arguments root
                             return Results.Ok {| exitCode = code; output = output + error |}
                         finally
                             if File.Exists(temp) then File.Delete(temp)
                 elif tool = "julia" then
-                    let juliaProject = Path.Combine(root, "modules", "julia")
-                    let juliaScript = Path.Combine(root, "modules", "julia", "bin", "as4-julia-service.jl")
-                    if request.Action = "info" then
-                        return Results.Ok {| exitCode = 0; output = "Julia analysis module: " + juliaProject + Environment.NewLine + "Start the analysis service with julia --project=modules/julia modules/julia/bin/as4-julia-service.jl" |}
-                    elif not (File.Exists(juliaScript)) then return Results.Problem("Julia analysis service script is missing.", statusCode = 503)
-                    else return Results.BadRequest {| error = "Raw Julia execution is disabled. Use the dedicated Julia analysis service API." |}
-                else return Results.NotFound()
+                    let serviceUrl =
+                        let configured = Environment.GetEnvironmentVariable("AS4_JULIA_HEALTH_URL")
+                        if String.IsNullOrWhiteSpace(configured) then
+                            "http://127.0.0.1:8765/v1/health"
+                        else configured
+                    if request.Action <> "info" then
+                        return Results.BadRequest {| error = "Julia is the numerical analysis service, not an AS4 source compiler. Use the Julia analysis workbench commands." |}
+                    else
+                        use client = new HttpClient(Timeout = TimeSpan.FromSeconds(5.0))
+                        try
+                            let! response = client.GetAsync(serviceUrl)
+                            let! body = response.Content.ReadAsStringAsync()
+                            if response.IsSuccessStatusCode then
+                                return Results.Ok {| exitCode = 0; output = body |}
+                            else
+                                return Results.Problem("Julia analysis service returned " + string (int response.StatusCode) + ": " + body, statusCode = 503)
+                        with error ->
+                            return Results.Problem("Julia analysis service is unavailable: " + error.Message, statusCode = 503)
+                else
+                    return Results.NotFound()
         }) :> Task<IResult>) |> ignore
 
     app.Run()
