@@ -123,10 +123,16 @@ jobs:
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m "Deploy AS4 web frontend"
-            git push origin HEAD:build/web
+            AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            git -c "http.extraheader=AUTHORIZATION: basic $AUTH" push origin HEAD:build/web
           fi
-      - name: Publish ASP.NET Core host artifact
-        run: dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -o "$RUNNER_TEMP/as4-webhost"
+      - name: Install ASP.NET Core 11.0.1 runtime
+        run: |
+          curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+          bash "$RUNNER_TEMP/dotnet-install.sh" --runtime aspnetcore --version 11.0.1 --install-dir "$RUNNER_TEMP/aspnetcore-runtime"
+          "$RUNNER_TEMP/aspnetcore-runtime/dotnet" --list-runtimes
+      - name: Publish ASP.NET Core 11.0.1 host artifact
+        run: dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -p:RuntimeFrameworkVersion=11.0.1 -o "$RUNNER_TEMP/as4-webhost"
       - name: Stage Theia browser workbench artifacts
         run: |
           mkdir -p "$RUNNER_TEMP/as4-theia"
