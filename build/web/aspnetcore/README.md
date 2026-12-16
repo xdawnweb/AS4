@@ -1,6 +1,6 @@
 # AS4 ASP.NET Core host
 
-F# / .NET 10 minimal API for the web IDE. Build with `dotnet publish As4.WebHost.fsproj -c Release`.
+F# / ASP.NET Core 11.0.1 minimal API for the AS4 web IDE, targeting `net11.0`. Build with `dotnet publish As4.WebHost.fsproj -c Release -p:RuntimeFrameworkVersion=11.0.1`.
 
 The Java console endpoint writes a temporary `.as4` file and invokes the repository's shaded compiler JAR. The Julia endpoint is informational only; use the existing Julia analysis service API rather than executing arbitrary submitted Julia source.
 
