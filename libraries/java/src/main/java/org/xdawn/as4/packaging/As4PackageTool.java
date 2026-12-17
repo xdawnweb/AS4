@@ -128,7 +128,10 @@ public final class As4PackageTool {
         StringBuilder json = new StringBuilder();
         json.append("{\n")
                 .append("  \"format\": \"FXPL\",\n")
-                .append("  \"formatVersion\": 1,\n")
+                .append("  \"formatVersion\": 2,\n")
+                .append("  \"container\": \"7z\",\n")
+                .append("  \"compression\": \"LZMA2\",\n")
+                .append("  \"createdBy\": \"Java\",\n")
                 .append("  \"name\": \"").append(jsonEscape(name)).append("\",\n")
                 .append("  \"version\": \"").append(jsonEscape(version)).append("\",\n")
                 .append("  \"kind\": \"framework\",\n")
