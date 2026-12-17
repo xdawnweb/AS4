@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project version="2">
+  <!-- Legacy HaxeDevelop / FlashDevelop project descriptor.
+       The active compiler configuration is AS4.Haxe.Tests.hxml. -->
+
+  <output>
+    <movie outputType="CustomBuild" />
+    <movie input="" />
+    <movie path="AS4.Haxe.Tests.hxml" />
+    <movie fps="0" />
+    <movie width="0" />
+    <movie height="0" />
+    <movie version="0" />
+    <movie minorVersion="0" />
+    <movie platform="hxml" />
+    <movie background="#FFFFFF" />
+    <movie preferredSDK="Haxe 4.3.7;4.3.7;" />
+  </output>
+
+  <classpaths>
+    <class path="../modules/haxe/src" />
+    <class path="../libraries/haxe/src" />
+    <class path="../frameworks/haxe/src" />
+    <class path="../modules/haxe/test" />
+  </classpaths>
+
+  <build>
+    <option directives="" />
+    <option flashStrict="False" />
+    <option noInlineOnDebug="False" />
+    <option mainClass="TestMain" />
+    <option enabledebug="False" />
+    <option additional="--interp" />
+  </build>
+
+  <haxelib />
+
+  <compileTargets>
+    <compile path="../modules/haxe/test/TestMain.hx" />
+  </compileTargets>
+
+  <hiddenPaths>
+    <hidden path="../modules/haxe/test" />
+  </hiddenPaths>
+
+  <preBuildCommand>haxe AS4.Haxe.Tests.hxml</preBuildCommand>
+  <postBuildCommand alwaysRun="False" />
+
+  <options>
+    <option showHiddenPaths="True" />
+    <option testMovie="Custom" />
+    <option testMovieCommand="" />
+  </options>
+
+  <storage />
+</project>

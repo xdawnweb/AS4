@@ -1,0 +1,10 @@
+# Run from the repository's projects/ directory:
+#   haxe AS4.Haxe.Tests.hxml
+# Haxe 4.3.7+; this executes the current Haxe test entry point with --interp.
+
+-cp ../modules/haxe/src
+-cp ../libraries/haxe/src
+-cp ../frameworks/haxe/src
+-cp ../modules/haxe/test
+-main TestMain
+--interp
