@@ -4,78 +4,46 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.zip.ZipFile;
 
+/** Launches the Haxe-owned package engine; Java does not read or write SWC/FXPL archives. */
 final class HaxeSwcPackager {
     void packageSwc(Path swf, Path catalog, Path sources, Path output) throws IOException, InterruptedException {
-        Path target = output.toAbsolutePath().normalize();
-        if (!target.getFileName().toString().toLowerCase().endsWith(".swc")) {
-            throw new IllegalArgumentException("SWC output file must use the .swc extension");
-        }
-        if (Files.exists(target)) {
-            throw new IllegalArgumentException("Refusing to overwrite an existing SWC package");
-        }
+        run(List.of("create-swc", swf.toAbsolutePath().normalize().toString(),
+                catalog.toAbsolutePath().normalize().toString(),
+                sources.toAbsolutePath().normalize().toString(),
+                output.toAbsolutePath().normalize().toString()));
+    }
 
+    static void run(List<String> args) throws IOException, InterruptedException {
         Path haxeSources = Path.of(System.getenv().getOrDefault(
                 "AS4_HAXE_SOURCE_PATH", Path.of("modules", "haxe", "src").toString()))
                 .toAbsolutePath().normalize();
         if (!Files.isDirectory(haxeSources)) {
-            throw new IOException("Haxe source directory not found: " + haxeSources
-                    + " (set AS4_HAXE_SOURCE_PATH to the modules/haxe/src directory)");
+            throw new IOException("Haxe source directory not found: " + haxeSources);
         }
-        Path parent = target.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Path temporaryDirectory = Files.createTempDirectory(parent, ".as4-swc-");
+        List<String> command = new ArrayList<>();
+        command.add(System.getenv().getOrDefault("HAXE_BIN", "haxe"));
+        command.add("-cp");
+        command.add(haxeSources.toString());
+        command.add("--run");
+        command.add("as4.packaging.PackageManagerMain");
+        command.addAll(args);
+        Path log = Files.createTempFile("as4-haxe-package-", ".log");
         try {
-            Path temporarySwc = temporaryDirectory.resolve("package.swc");
-            Path compilerLog = temporaryDirectory.resolve("haxe.log");
-            List<String> command = List.of(
-                    System.getenv().getOrDefault("HAXE_BIN", "haxe"),
-                    "-cp", haxeSources.toString(),
-                    "--run", "as4.packaging.SwcPackagerMain",
-                    swf.toAbsolutePath().normalize().toString(),
-                    catalog.toAbsolutePath().normalize().toString(),
-                    sources.toAbsolutePath().normalize().toString(),
-                    temporarySwc.toString());
-            Process process = new ProcessBuilder(command)
-                    .redirectErrorStream(true)
-                    .redirectOutput(compilerLog.toFile())
-                    .start();
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
             if (!process.waitFor(120, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 process.waitFor();
-                throw new IOException("Haxe SWC packaging exceeded the 120 second time limit");
+                throw new IOException("Haxe package operation timed out after 120 seconds");
             }
-            String compilerOutput = Files.readString(compilerLog, StandardCharsets.UTF_8);
-            if (process.exitValue() != 0) {
-                throw new IOException("Haxe SWC packaging failed:\n" + compilerOutput.strip());
-            }
-            validateSwc(temporarySwc);
-            try {
-                Files.move(temporarySwc, target);
-            } catch (java.nio.file.FileAlreadyExistsException exception) {
-                throw new IllegalArgumentException("Refusing to overwrite an existing SWC package", exception);
-            }
+            String output = Files.readString(log, StandardCharsets.UTF_8);
+            if (process.exitValue() != 0) throw new IOException(output.strip());
+            if (!output.isBlank()) System.out.print(output);
         } finally {
-            try (var paths = Files.walk(temporaryDirectory)) {
-                for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                    Files.deleteIfExists(path);
-                }
-            }
-        }
-    }
-
-    private void validateSwc(Path swc) throws IOException {
-        try (ZipFile archive = new ZipFile(swc.toFile())) {
-            if (archive.getEntry("library.swf") == null ||
-                    archive.getEntry("catalog.xml") == null ||
-                    archive.stream().noneMatch(entry -> entry.getName().startsWith("src/"))) {
-                throw new IOException("Haxe produced an invalid SWC archive");
-            }
+            Files.deleteIfExists(log);
         }
     }
 }

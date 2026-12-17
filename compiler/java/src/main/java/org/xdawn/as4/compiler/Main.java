@@ -93,12 +93,52 @@ public final class Main {
                 return 2;
             }
             try {
-                As4PackageTool.packageFxpl(args[1], args[2], Path.of(args[3]), Path.of(args[4]));
+                HaxeSwcPackager.run(List.of("create-fxpl", args[1], args[2], Path.of(args[3]).toAbsolutePath().normalize().toString(), Path.of(args[4]).toAbsolutePath().normalize().toString()));
                 out.println("FXPL framework package created: " + args[4]);
                 return 0;
             } catch (IOException | IllegalArgumentException exception) {
                 err.println("as4: FXPL packaging failed: " + exception.getMessage());
                 return 1;
+            }
+        }
+        if (args.length > 0 && args[0].equals("package-list")) {
+            if (args.length != 2) { err.println("Usage: as4 package-list <package>"); return 2; }
+            try { HaxeSwcPackager.run(List.of("list", Path.of(args[1]).toAbsolutePath().normalize().toString())); return 0; }
+            catch (IOException | InterruptedException | IllegalArgumentException e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                err.println("as4: package listing failed: " + e.getMessage()); return 1;
+            }
+        }
+        if (args.length > 0 && args[0].equals("package-validate")) {
+            if (args.length != 2) { err.println("Usage: as4 package-validate <package>"); return 2; }
+            try { HaxeSwcPackager.run(List.of("validate", Path.of(args[1]).toAbsolutePath().normalize().toString())); return 0; }
+            catch (IOException | InterruptedException | IllegalArgumentException e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                err.println("as4: package validation failed: " + e.getMessage()); return 1;
+            }
+        }
+        if (args.length > 0 && args[0].equals("package-extract")) {
+            if (args.length != 4) { err.println("Usage: as4 package-extract <package> <entry> <output>"); return 2; }
+            try { HaxeSwcPackager.run(List.of("extract", Path.of(args[1]).toAbsolutePath().normalize().toString(), args[2], Path.of(args[3]).toAbsolutePath().normalize().toString())); return 0; }
+            catch (IOException | InterruptedException | IllegalArgumentException e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                err.println("as4: package extraction failed: " + e.getMessage()); return 1;
+            }
+        }
+        if (args.length > 0 && args[0].equals("package-put")) {
+            if (args.length != 4) { err.println("Usage: as4 package-put <package> <entry> <source>"); return 2; }
+            try { HaxeSwcPackager.run(List.of("put", Path.of(args[1]).toAbsolutePath().normalize().toString(), args[2], Path.of(args[3]).toAbsolutePath().normalize().toString())); return 0; }
+            catch (IOException | InterruptedException | IllegalArgumentException e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                err.println("as4: package update failed: " + e.getMessage()); return 1;
+            }
+        }
+        if (args.length > 0 && args[0].equals("package-remove")) {
+            if (args.length != 3) { err.println("Usage: as4 package-remove <package> <entry>"); return 2; }
+            try { HaxeSwcPackager.run(List.of("remove", Path.of(args[1]).toAbsolutePath().normalize().toString(), args[2])); return 0; }
+            catch (IOException | InterruptedException | IllegalArgumentException e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                err.println("as4: package removal failed: " + e.getMessage()); return 1;
             }
         }
         if (args.length > 0 && args[0].equals("package-swc")) {

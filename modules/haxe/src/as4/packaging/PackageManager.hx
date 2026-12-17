@@ -17,6 +17,20 @@ class PackageManager {
         ".dart_tool", ".git", "bin", "build", "dist", "node_modules", "obj", "target"
     ];
 
+    public static function createSwc(swfPath:String, catalogPath:String, sourceDirectory:String, outputPath:String):Void {
+        var swf = requireFile(swfPath, "Compiled SWF");
+        var catalog = requireFile(catalogPath, "SWC catalog");
+        var sourceRoot = requireDirectory(sourceDirectory);
+        var sources = collectSources(sourceRoot);
+        if (sources.length == 0) throw new haxe.Exception("SWC library source directory must not be empty.");
+        var entries = new StringMap<Bytes>();
+        entries.set("library.swf", File.getBytes(swf));
+        entries.set("catalog.xml", File.getBytes(catalog));
+        for (source in sources) entries.set("src/" + source.relative, File.getBytes(source.path));
+        validateSwc(entries);
+        PackageArchive.writeZip(outputPath, entries, false);
+    }
+
     public static function createFxpl(name:String, version:String, sourceDirectory:String, outputPath:String):Void {
         validateMetadata(name, version);
         var sourceRoot = requireDirectory(sourceDirectory);
@@ -254,6 +268,13 @@ class PackageManager {
         if (version == null || !~/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/.match(version)) {
             throw new haxe.Exception("Package version must use 1-64 safe version characters.");
         }
+    }
+
+    static function requireFile(path:String, description:String):String {
+        var absolute = Path.normalize(FileSystem.absolutePath(path));
+        if (!FileSystem.exists(absolute) || FileSystem.isDirectory(absolute))
+            throw new haxe.Exception(description + " must be an existing regular file: " + path);
+        return absolute;
     }
 
     static function requireDirectory(path:String):String {

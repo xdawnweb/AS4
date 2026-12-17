@@ -3,6 +3,7 @@ package as4.packaging;
 class PackageManagerMain {
     static function usage():Void {
         Sys.println("Usage:");
+        Sys.println("  create-swc <library.swf> <catalog.xml> <source-dir> <output.swc>");
         Sys.println("  create-fxpl <name> <version> <source-dir> <output.fxpl>");
         Sys.println("  list <package.swc|package.fxpl>");
         Sys.println("  validate <package.swc|package.fxpl>");
@@ -22,6 +23,10 @@ class PackageManagerMain {
         }
         try {
             switch (args[0]) {
+                case "create-swc":
+                    if (args.length != 5) throw new haxe.Exception("Expected SWF, catalog, source directory and output.");
+                    PackageManager.createSwc(args[1], args[2], args[3], args[4]);
+                    Sys.println("SWC library package created: " + args[4]);
                 case "create-fxpl":
                     if (args.length != 5) throw new haxe.Exception("Expected name, version, source directory and output path.");
                     PackageManager.createFxpl(args[1], args[2], args[3], args[4]);
