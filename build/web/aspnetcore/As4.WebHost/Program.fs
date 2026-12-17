@@ -23,21 +23,21 @@ let runProcess (fileName: string) (arguments: string list) (workingDirectory: st
         for argument in arguments do
             start.ArgumentList.Add(argument)
 
-        use process = new Process(StartInfo = start)
-        if not (process.Start()) then
+        use childProcess = new Process(StartInfo = start)
+        if not (childProcess.Start()) then
             return (1, "", "Process could not be started.")
         else
             use timeout = new Threading.CancellationTokenSource(TimeSpan.FromSeconds(30.0))
-            let stdout = process.StandardOutput.ReadToEndAsync()
-            let stderr = process.StandardError.ReadToEndAsync()
+            let stdout = childProcess.StandardOutput.ReadToEndAsync()
+            let stderr = childProcess.StandardError.ReadToEndAsync()
             try
-                do! process.WaitForExitAsync(timeout.Token)
+                do! childProcess.WaitForExitAsync(timeout.Token)
                 let! output = stdout
                 let! error = stderr
-                return (process.ExitCode, output, error)
+                return (childProcess.ExitCode, output, error)
             with :? OperationCanceledException ->
-                try process.Kill(true) with _ -> ()
-                return (124, "", "Compiler process exceeded the 30-second execution limit.")
+                try childProcess.Kill(true) with _ -> ()
+                return (124, "", "Compiler childProcess exceeded the 30-second execution limit.")
     }
 
 let getWorkspaceRoot () =
