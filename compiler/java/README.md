@@ -19,3 +19,13 @@ verify` (or `mvn` if the wrapper is not present).
 
 The interpreter is not the final AS4 runtime. Assignment, functions, modules,
 and AS3 compatibility are outside this prototype.
+
+
+## Java's architectural ownership
+
+Java remains the authoritative AS4 compiler and runtime implementation,
+including lexical/syntactic analysis, semantic analysis, IR and shared JVM
+APIs. It also owns the Java language server and Maven-based Java modules.
+Specialized Haxe SWC/FXPL archive internals, TypeScript IDE code, Julia
+numerical services and F# .NET policy/orchestration modules do not replace
+Java's compiler/runtime role.

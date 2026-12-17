@@ -86,3 +86,14 @@ numerical geometry functionality, not an AI model/runtime.
 These Julia APIs are currently used by the Julia service and Julia projects;
 the AS4 compiler does not yet support importing or calling Julia packages from
 `.as4` source files.
+
+
+## Julia's architectural ownership
+
+Julia remains AS4's scientific/numerical and accelerator-compute language:
+advanced math, optimization, analysis/data services, mesh workloads, and the
+planned AI/ML and GPU compute layer. The current repository provides
+CPU-tested numerical and geometry functions plus a local HTTP service.
+NVIDIA CUDA, AMDGPU, Apple Metal, OpenCL and oneAPI are optional backend
+directions, not claims of currently validated GPU support. Julia does not
+replace Java's compiler/runtime or F#'s planned .NET policy services.

@@ -31,3 +31,14 @@ provide complete AS3 binary or library compatibility.
 The package engine under `src/as4/packaging/` implements archive I/O, source indexing, manifest validation, package creation, listing, extraction, source replacement, and source removal. New SWC and FXPL v2 packages are ZIP archives written directly by Haxe. FXPL v1 7-Zip/LZMA2 packages are legacy and must be converted with the old Java tooling before editing.
 
 Run `haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain list path/to/library.swc` from the repository root. Supported operations include `create-swc`, `create-fxpl`, `list`, `validate`, `extract`, `put`, and `remove`.
+
+
+## Haxe's architectural ownership
+
+Haxe remains responsible for cross-platform libraries, animation, games,
+graphics/geometry and its defined SWF/AVM2 backend work. The SWC and FXPL
+archive formats are Haxe-owned subsystems: archive I/O, package validation,
+listing, extraction and source-entry mutation stay in Haxe. This does not
+move the AS4 compiler front end, semantic analysis, Java language server or
+authoritative runtime out of Java. HaxeUI is used for reusable embedded
+workbench views, while TypeScript continues to own Theia and IDE integration.

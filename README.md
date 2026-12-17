@@ -39,6 +39,8 @@ runtime.
   integrated with the IDE without changing the AS4 compiler/runtime.
 
 See [the architecture overview](docs/architecture/overview.md),
+[the five-language architecture contract](docs/architecture/five-language-architecture.md),
+[ADR 0005 — five-language architecture](docs/decisions/0005-five-language-architecture.md),
 [the library catalog](libraries/README.md),
 [the frameworks catalog](frameworks/README.md),
 [the package format specification](specification/packages/formats.md),
@@ -344,8 +346,8 @@ specification. The following major areas remain:
   async/concurrency.
 - **Phase 5:** Electron packaging and IDE features beyond diagnostics and
   check/run commands.
-- **Phase 6:** Formal Java/Haxe/Julia interoperability, database integration,
-  broader data/AI modules, and tested GPU backends.
+- **Five-language architecture:** Java, TypeScript, Haxe, Julia, and F# have explicit, non-overlapping responsibilities. See [the architecture contract](docs/architecture/five-language-architecture.md).
+- **Phase 6:** Formal Java/TypeScript/Haxe/Julia/F# interoperability, database integration, F# security-policy services, broader data/AI modules, and tested GPU backends.
 - **Phase 7:** Haxe-based UI, rendering, animation, games, and full 3D support.
 - **Phase 8:** AS3 compatibility analysis, migration/conversion tools, and
   release compatibility suites.

@@ -93,3 +93,11 @@ go-to-definition, rename, debugging, Electron packaging, a visual
 animation/game editor, and a production extension security policy remain
 future work. The Julia service must be started separately; see
 [`modules/julia/README.md`](../../modules/julia/README.md).
+
+
+## TypeScript's architectural ownership
+
+TypeScript remains the implementation language for the Theia/VS Code-style
+IDE, extension host, editor integration, language-client, web workbench and
+browser tooling. Embedded HaxeUI views provide reusable cross-platform UI
+components; they do not replace TypeScript's IDE orchestration or web layer.
