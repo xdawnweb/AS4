@@ -136,13 +136,17 @@ class PackageArchive {
         if (first) throw new haxe.Exception("Invalid 7-Zip archive listing.");
         var temp = Path.join([Sys.getCwd(), ".as4-fxpl-extract-" + Std.random(1000000000)]);
         ensureDirectory(temp);
+        var entries = new StringMap<Bytes>();
         try {
             var extractCode = Sys.command(sevenZipExecutable(), ["x", "-y", "-snl-", "-o" + temp, absolute]);
             if (extractCode != 0) throw new haxe.Exception("7-Zip extraction failed with exit code " + extractCode);
-            var entries = new StringMap<Bytes>();
             collectExtracted(temp, temp, entries);
-            return entries;
-        } finally { deleteTree(temp); }
+        } catch (error:Dynamic) {
+            deleteTree(temp);
+            throw error;
+        }
+        deleteTree(temp);
+        return entries;
     }
 
     public static function writeSevenZip(path:String, entries:StringMap<Bytes>, replaceExisting:Bool):Void {
@@ -165,7 +169,11 @@ class PackageArchive {
                 Sys.setCwd(staging);
                 var code = Sys.command(sevenZipExecutable(), ["a", "-t7z", "-m0=LZMA2", "-mx=9", temporary, "."]);
                 if (code != 0) throw new haxe.Exception("7-Zip LZMA2 archive creation failed with exit code " + code);
-            } finally { Sys.setCwd(cwd); }
+            } catch (error:Dynamic) {
+                Sys.setCwd(cwd);
+                throw error;
+            }
+            Sys.setCwd(cwd);
             if (!FileSystem.exists(temporary)) throw new haxe.Exception("7-Zip did not create the FXPL output.");
             if (!FileSystem.exists(target)) FileSystem.rename(temporary, target); else {
                 var backup = target + ".backup-" + Std.random(1000000000);
@@ -176,8 +184,12 @@ class PackageArchive {
                     throw error;
                 }
             }
-        } catch (error:Dynamic) { if (FileSystem.exists(temporary)) FileSystem.deleteFile(temporary); throw error; }
-        finally { deleteTree(staging); }
+        } catch (error:Dynamic) {
+            if (FileSystem.exists(temporary)) FileSystem.deleteFile(temporary);
+            deleteTree(staging);
+            throw error;
+        }
+        deleteTree(staging);
     }
 
     static function sevenZipExecutable():String {
