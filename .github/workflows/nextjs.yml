@@ -118,7 +118,7 @@ jobs:
             git worktree add --detach "$RUNNER_TEMP/web-branch" HEAD
             git -C "$RUNNER_TEMP/web-branch" switch --orphan build/web
           fi
-          find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 ! -name .git ! -name source -exec rm -rf {} +
           cp -a "$RUNNER_TEMP/pages/." "$RUNNER_TEMP/web-branch/"
           cd "$RUNNER_TEMP/web-branch"
           git config user.name "github-actions[bot]"
