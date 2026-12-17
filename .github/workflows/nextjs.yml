@@ -12,7 +12,6 @@ on:
       - "libraries/**"
       - "frameworks/**"
       - ".github/workflows/nextjs.yml"
-      - "CNAME"
   workflow_dispatch:
 
 permissions:
