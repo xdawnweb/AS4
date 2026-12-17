@@ -1,6 +1,6 @@
 plugins { id("com.android.application") }
 
-val sourceMain = rootProject.file("../../source-main")
+val sourceMain = rootProject.file(providers.gradleProperty("as4SourceDir").orElse("../../../source-main").get())
 require(sourceMain.isDirectory) { "CI must checkout the canonical main branch into source-main." }
 
 android {
