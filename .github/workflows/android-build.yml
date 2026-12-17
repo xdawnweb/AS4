@@ -2,7 +2,7 @@ name: AS4 Android Build
 on:
   push:
     branches: [build/android]
-    paths-ignore: ["binaries/dist/**", "**/*.md"]
+    paths-ignore: ["android-env/binaries/dist/**", "**/*.md"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,13 +13,25 @@ jobs:
   android-preview:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Android branch
+      - name: Checkout Android build environment (build/android)
         uses: actions/checkout@v4
-      - name: Checkout AS4 sources from main
+        with:
+          ref: build/android
+          path: android-env
+      - name: Checkout canonical AS4 source (main)
         uses: actions/checkout@v4
         with:
           ref: main
           path: source-main
+      - name: Verify source and build environment separation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s source-main/compiler/java/src/main/java/org/xdawn/as4/compiler/Main.java
+          test -s source-main/modules/julia/Project.toml
+          test -s android-env/binaries/compiler-android/app/build.gradle.kts
+          echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "AS4_ANDROID_ENV_SHA=$(git -C android-env rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,7 +53,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip unzip p7zip-full
       - name: Build offline Next.js IDE
-        working-directory: binaries/ide-nextjs
+        working-directory: android-env/binaries/ide-nextjs
         run: |
           npm install --no-audit --no-fund
           npm run typecheck
@@ -90,6 +102,8 @@ jobs:
           mkdir -p binaries/dist
           {
             echo "# AS4 Android build readiness"
+            echo "- Canonical source branch: main ($AS4_SOURCE_SHA)"
+            echo "- Android build environment branch: build/android ($AS4_ANDROID_ENV_SHA)"
             test -s binaries/dist/as4-compiler.apk && echo "- Java compiler APK: BUILT" || echo "- Java compiler APK: NOT BUILT"
             test -s binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb && echo "- Offline IDE OBB: BUILT" || echo "- Offline IDE OBB: NOT BUILT"
             echo "- Julia Android runtime: BLOCKED (no supported Android runtime supplied)"
