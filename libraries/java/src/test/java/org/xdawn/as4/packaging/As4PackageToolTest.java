@@ -60,6 +60,9 @@ class As4PackageToolTest {
 
         assertEquals(List.of("fxpl.json", "src/Framework.java"), entries);
         assertTrue(manifest.contains("\"kind\": \"framework\""));
+        assertTrue(manifest.contains("\"formatVersion\": 2"));
+        assertTrue(manifest.contains("\"container\": \"7z\""));
+        assertTrue(manifest.contains("\"compression\": \"LZMA2\""));
         assertTrue(manifest.contains("\"name\": \"sample-framework\""));
         assertEquals("class Framework {}", packagedSource);
         assertFalse(Files.exists(temporaryDirectory.resolve("overwritten.fxpl")));
