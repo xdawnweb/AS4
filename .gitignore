@@ -1,0 +1,11 @@
+binaries/compiler-android/.gradle/
+binaries/compiler-android/local.properties
+binaries/compiler-android/app/build/
+binaries/ide-nextjs/.next/
+binaries/ide-nextjs/node_modules/
+binaries/ide-nextjs/out/
+binaries/ide-nextjs/tsconfig.tsbuildinfo
+binaries/ide-flutter/.dart_tool/
+binaries/ide-flutter/.android/
+binaries/ide-flutter/build/
+binaries/dist/obb-stage/
