@@ -6,6 +6,9 @@ on:
     paths:
       - "build/web/**"
       - "ide/**"
+      - "modules/**"
+      - "compiler/**"
+      - "language-server/**"
       - "libraries/**"
       - "frameworks/**"
       - ".github/workflows/nextjs.yml"
