@@ -15,6 +15,8 @@ import as4.geometry.MeshBuilder;
 import as4.animation.TimelineTrack;
 import as4.framework.scene.SceneStack;
 import as4.packaging.SwcPackager;
+import as4.packaging.PackageManager;
+import as4.packaging.PackageArchive;
 import haxe.io.Path;
 import haxe.zip.Reader;
 import sys.FileSystem;
@@ -32,6 +34,7 @@ class TestMain {
         testAdditionalLibraries();
         testSceneStackFramework();
         testSwcPackaging();
+        testPackageManager();
         trace("Haxe module tests passed.");
     }
 
@@ -90,6 +93,41 @@ class TestMain {
         removeTree(temporaryDirectory);
     }
 
+    static function testPackageManager() {
+        var root = Path.join([Sys.getCwd(), ".as4-package-manager-test-" + Std.random(1000000000)]);
+        FileSystem.createDirectory(root);
+        try {
+            var framework = Path.join([root, "framework"]);
+            FileSystem.createDirectory(framework);
+            File.saveContent(Path.join([framework, "Framework.as4"]), "let ready = true;");
+            var fxpl = Path.join([root, "framework.fxpl"]);
+            PackageManager.createFxpl("test-framework", "1.0.0", framework, fxpl);
+            assert(PackageManager.validate(fxpl) == "FXPL v2 (framework source archive)", "FXPL v2 validation");
+            assert(PackageManager.list(fxpl).join(",") == "fxpl.json,src/Framework.as4", "FXPL listing");
+            var replacement = Path.join([root, "replacement.as4"]);
+            File.saveContent(replacement, "let ready = false;");
+            PackageManager.put(fxpl, "src/Framework.as4", replacement);
+            var extracted = Path.join([root, "extracted.as4"]);
+            PackageManager.extract(fxpl, "src/Framework.as4", extracted);
+            assert(File.getContent(extracted) == "let ready = false;", "FXPL edit and extraction");
+            var swf = Path.join([root, "library.swf"]);
+            var bytes = haxe.io.Bytes.alloc(8);
+            bytes.set(0, 70); bytes.set(1, 87); bytes.set(2, 83); bytes.set(3, 10); bytes.set(4, 8);
+            File.saveBytes(swf, bytes);
+            var catalog = Path.join([root, "catalog.xml"]);
+            File.saveContent(catalog, "<swc/>");
+            var sources = Path.join([root, "library-source"]);
+            FileSystem.createDirectory(sources);
+            File.saveContent(Path.join([sources, "Library.as4"]), "let library = true;");
+            var swc = Path.join([root, "library.swc"]);
+            PackageManager.createSwc(swf, catalog, sources, swc);
+            assert(PackageManager.validate(swc) == "SWC (library.swf + catalog.xml + source)", "SWC validation");
+        } catch (error:Dynamic) {
+            PackageArchive.deleteTree(root);
+            throw error;
+        }
+        PackageArchive.deleteTree(root);
+    }
     static function removeTree(path:String):Void {
         if (!FileSystem.exists(path)) {
             return;

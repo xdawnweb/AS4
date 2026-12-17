@@ -25,3 +25,9 @@ is compiled into the TypeScript/Theia extension and calls the Julia service
 through the extension host for mesh analysis and ASCII STL conversion. The
 OpenFL project is an optional desktop compatibility scaffold; it does not
 provide complete AS3 binary or library compatibility.
+
+## Haxe-native SWC and FXPL package engine
+
+The package engine under `src/as4/packaging/` implements archive I/O, source indexing, manifest validation, package creation, listing, extraction, source replacement, and source removal. New SWC and FXPL v2 packages are ZIP archives written directly by Haxe. FXPL v1 7-Zip/LZMA2 packages are legacy and must be converted with the old Java tooling before editing.
+
+Run `haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain list path/to/library.swc` from the repository root. Supported operations include `create-swc`, `create-fxpl`, `list`, `validate`, `extract`, `put`, and `remove`.

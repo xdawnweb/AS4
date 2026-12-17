@@ -20,60 +20,60 @@ SWC merely by renaming or archiving its host-language sources: a compiled
 named `.dart_tool`, `.git`, `node_modules`, and `target` are omitted from
 source archives.
 
-## SWC libraries
+# SWC libraries
 
-`.swc` follows the standard SWC archive layout and is a ZIP file containing:
-
-- `library.swf`: an already compiled SWF library;
-- `catalog.xml`: the compiler-generated SWC catalog;
-- `src/`: source files supplied with the compiled library.
-
-Create a package with:
-
-```sh
-java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar \
-  package-swc path/to/library.swf path/to/catalog.xml path/to/sources output.swc
-```
-
-The CLI delegates SWC archive creation to the Haxe packager in
-`modules/haxe/src`. It validates the SWF signature and parses the catalog as
-XML without DTDs or entities. The package includes source files recursively,
-omits generated directories, and rejects symbolic links. It packages existing
-build outputs; it does not compile Java, Haxe, Julia, or `.as4` sources into a
-SWF. Source files are included for inspection and are not guaranteed to match
-the supplied SWF. Haxe itself is required on `PATH` or through `HAXE_BIN`.
+`.swc` follows the standard SWC ZIP layout: `library.swf`, `catalog.xml`, and
+source files under `src/`. The SWF and catalog must already have been
+produced by a compatible compiler; AS4 packaging does not compile arbitrary
+host-language source into ActionScript bytecode.
 
 ## FXPL frameworks
 
-`.fxpl` is a project-specific format, not a pre-existing industry standard.
-It is a 7-Zip archive using LZMA2 compression with:
+`.fxpl` is the AS4 framework package format. New releases use FXPL v2, a ZIP
+archive created and edited by the Haxe package engine. Its `fxpl.json`
+manifest records format version, package name/version, framework kind, and
+the source-file index. Framework source files are stored under `src/`.
 
-- `fxpl.json`: format version, package name/version, kind, and source index;
-- `src/`: the framework's original source files.
+The previous FXPL v1 7-Zip/LZMA2 format is a legacy format. The Haxe reader
+does not currently import v1 archives; convert existing v1 packages with
+the legacy Java tooling before editing them with the Haxe package manager.
+New package creation always emits FXPL v2.
 
-The 7-Zip archive is written directly by Apache Commons Compress; the build
-does not depend on a system `7z` executable. The current implementation
-successfully creates and tests this format, so no RAR fallback is needed.
+## Haxe package manager
 
-Create a package with:
+The archive I/O, source indexing, manifest validation, package creation,
+listing, extraction, source replacement, and source removal are implemented
+in Haxe under `modules/haxe/src/as4/packaging/`. Java compiler commands
+launch this Haxe implementation and do not manipulate SWC/FXPL ZIP entries.
 
-```sh
-java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar \
-  package-fxpl framework-name 0.1.0 path/to/framework/sources output.fxpl
-```
-
-The IDE provides GUI commands for both package operations. Packages refuse
-overwrite, reject symbolic links, and preserve the original source files.
-To build FXPL releases for every framework source directory under
-`frameworks/`, run:
+Create an FXPL framework package:
 
 ```sh
-scripts/package-frameworks.sh 0.1.0
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain create-fxpl framework-name 0.1.0 path/to/framework/sources output.fxpl
 ```
 
-The script writes one source-preserving `.fxpl` per framework directory to
-`build/packages/frameworks/`. Pass a version and output directory to customize
-the release, for example `scripts/package-frameworks.sh 1.0.0 build/release`.
+Create an SWC library package:
+
+```sh
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain create-swc path/to/library.swf path/to/catalog.xml path/to/sources output.swc
+```
+
+Inspect and edit either package:
+
+```sh
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain list output.swc
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain validate output.fxpl
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain extract output.fxpl src/Framework.as4 extracted.as4
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain put output.fxpl src/Framework.as4 replacement.as4
+haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain remove output.fxpl src/Obsolete.as4
+```
+
+The package manager rejects unsafe archive paths, duplicate entries,
+malformed manifests, invalid SWF signatures/catalogs, and attempts to remove
+required SWC metadata. FXPL source edits refresh the manifest index. New
+package creation refuses to overwrite an existing output. FXPL v2 is an
+AS4-defined framework format, not a claim of compatibility with an
+Adobe/Apache Flex project format.
 
 ## SWF, SWZ, and AIR targets
 

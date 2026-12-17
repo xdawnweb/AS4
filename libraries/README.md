@@ -78,3 +78,5 @@ or package syntax; language-level library calls require a later
 compiler/runtime integration phase. This catalog describes implemented
 building blocks, not a complete game engine, 3D editor, or production-ready
 cross-language ABI.
+
+New SWC and FXPL v2 package creation and editing use the Haxe package engine in `modules/haxe/src/as4/packaging/`. SWC requires a precompiled `library.swf` and matching `catalog.xml`; packaging does not compile host-language source into ActionScript bytecode. FXPL v2 is the AS4-defined framework source archive.
