@@ -63,7 +63,9 @@ jobs:
         with:
           sdk: stable
       - name: Install native build tools
-        run: sudo apt-get update && sudo apt-get install -y gfortran
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gfortran p7zip-full
       - name: Build Java compiler, language server, Java libraries and framework
         run: ./mvnw --batch-mode --no-transfer-progress verify
       - name: Build and test F# IDE workspace and framework
@@ -110,7 +112,6 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pages"
           cp -a build/web/nextjs/out/. "$RUNNER_TEMP/pages/"
-          cp CNAME "$RUNNER_TEMP/pages/CNAME"
           git fetch origin build/web:refs/remotes/origin/build/web 2>/dev/null || true
           if git show-ref --verify --quiet refs/remotes/origin/build/web; then
             git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web

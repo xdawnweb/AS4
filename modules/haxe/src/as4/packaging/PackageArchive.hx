@@ -11,8 +11,7 @@ import sys.io.File;
 
 /**
  * Low-level Haxe-owned archive I/O used by the AS4 SWC and FXPL package tools.
- * New SWC and FXPL v2 containers are ZIP archives. Legacy FXPL v1 (7-Zip)
- * input is imported through an optional 7-Zip command-line compatibility adapter.
+ * SWC containers use ZIP. FXPL v2 containers use 7-Zip with LZMA2 compression.
  */
 class PackageArchive {
     public static function readZip(path:String):StringMap<Bytes> {

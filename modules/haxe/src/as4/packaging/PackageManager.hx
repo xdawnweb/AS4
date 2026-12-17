@@ -8,9 +8,7 @@ import sys.io.File;
 
 /**
  * High-level SWC and FXPL package creation, validation and editing API.
- * SWC uses the standard ZIP layout. New FXPL v2 packages use a Haxe-native
- * ZIP container. Legacy FXPL v1 7-Zip packages are identified but not
- * extracted by this Haxe reader; convert them with the legacy Java tool.
+ * SWC uses the standard ZIP layout. FXPL v2 uses a 7z container with LZMA2.
  */
 class PackageManager {
     static final GENERATED_DIRECTORIES = [
@@ -28,7 +26,7 @@ class PackageManager {
         entries.set("catalog.xml", File.getBytes(catalog));
         for (source in sources) entries.set("src/" + source.relative, File.getBytes(source.path));
         validateSwc(entries);
-        PackageArchive.writeSevenZip(outputPath, entries, false);
+        PackageArchive.writeZip(outputPath, entries, false);
     }
 
     public static function createFxpl(name:String, version:String, sourceDirectory:String, outputPath:String):Void {
@@ -45,7 +43,7 @@ class PackageManager {
         }
         entries.set("fxpl.json", Bytes.ofString(buildManifest(name, version, sources)));
         validateFxpl(entries);
-        PackageArchive.writeZip(outputPath, entries, false);
+        PackageArchive.writeSevenZip(outputPath, entries, false);
     }
 
     public static function list(packagePath:String):Array<String> {
@@ -123,7 +121,7 @@ class PackageManager {
         } else {
             validateSwc(entries);
         }
-        PackageArchive.writeZip(packagePath, entries, true);
+        if (kind == "fxpl") PackageArchive.writeSevenZip(packagePath, entries, true); else PackageArchive.writeZip(packagePath, entries, true);
     }
 
     static function readPackage(path:String):StringMap<Bytes> {

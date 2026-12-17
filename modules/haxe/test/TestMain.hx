@@ -106,12 +106,18 @@ class TestMain {
             var signature = File.getBytes(fxpl);
             assert(signature.length >= 6 && signature.get(0) == 0x37 && signature.get(1) == 0x7A && signature.get(2) == 0xBC && signature.get(3) == 0xAF && signature.get(4) == 0x27 && signature.get(5) == 0x1C, "FXPL 7z signature");
             assert(PackageManager.list(fxpl).join(",") == "fxpl.json,src/Framework.as4", "FXPL listing");
+            assert(File.getBytes(fxpl).get(0) == 0x37, "FXPL is a 7z container");
             var replacement = Path.join([root, "replacement.as4"]);
             File.saveContent(replacement, "let ready = false;");
             PackageManager.put(fxpl, "src/Framework.as4", replacement);
             var extracted = Path.join([root, "extracted.as4"]);
             PackageManager.extract(fxpl, "src/Framework.as4", extracted);
             assert(File.getContent(extracted) == "let ready = false;", "FXPL edit and extraction");
+            var obsolete = Path.join([root, "obsolete.as4"]);
+            File.saveContent(obsolete, "let obsolete = true;");
+            PackageManager.put(fxpl, "src/Obsolete.as4", obsolete);
+            PackageManager.remove(fxpl, "src/Obsolete.as4");
+            assert(PackageManager.validate(fxpl) == "FXPL v2 (7z/LZMA2 framework archive)", "FXPL remains 7z after remove");
             var swf = Path.join([root, "library.swf"]);
             var bytes = haxe.io.Bytes.alloc(8);
             bytes.set(0, 70); bytes.set(1, 87); bytes.set(2, 83); bytes.set(3, 10); bytes.set(4, 8);
@@ -124,6 +130,7 @@ class TestMain {
             var swc = Path.join([root, "library.swc"]);
             PackageManager.createSwc(swf, catalog, sources, swc);
             assert(PackageManager.validate(swc) == "SWC (library.swf + catalog.xml + source)", "SWC validation");
+            assert(File.getBytes(swc).get(0) == 0x50 && File.getBytes(swc).get(1) == 0x4B, "SWC remains ZIP");
         } catch (error:Dynamic) {
             PackageArchive.deleteTree(root);
             throw error;

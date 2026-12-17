@@ -16,7 +16,8 @@ require a non-empty source directory, recursively include its regular files,
 and reject symbolic links; generated packages are release outputs, while the
 editable source remains in the repository. A library does not become a valid
 SWC merely by renaming or archiving its host-language sources: a compiled
-`library.swf` and matching `catalog.xml` are required. Generated folders
+`library.swf` and matching `catalog.xml` are required. SWC is always ZIP;
+FXPL is always 7z/LZMA2. Generated folders
 named `.dart_tool`, `.git`, `node_modules`, and `target` are omitted from
 source archives.
 

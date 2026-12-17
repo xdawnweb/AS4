@@ -28,7 +28,7 @@ provide complete AS3 binary or library compatibility.
 
 ## Haxe-native SWC and FXPL package engine
 
-The package engine under `src/as4/packaging/` implements archive I/O, source indexing, manifest validation, package creation, listing, extraction, source replacement, and source removal. SWC packages use ZIP. New FXPL v2 packages use a 7z container with LZMA2 compression. FXPL v1 7z/LZMA2 and transitional ZIP FXPL archives remain readable. FXPL creation and editing require the 7-Zip command-line tool; set `AS4_7Z_BIN` if its executable is not named `7z`.
+The package engine under `src/as4/packaging/` implements archive I/O, source indexing, manifest validation, package creation, listing, extraction, source replacement, and source removal. SWC packages use ZIP. FXPL v2 packages use a 7z container with LZMA2 compression. FXPL v1 7z/LZMA2 and transitional ZIP FXPL archives remain readable. FXPL creation and editing require the 7-Zip command-line tool; set `AS4_7Z_BIN` if its executable is not named `7z`.
 
 Run `haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain list path/to/library.swc` from the repository root. Supported operations include `create-swc`, `create-fxpl`, `list`, `validate`, `extract`, `put`, and `remove`.
 

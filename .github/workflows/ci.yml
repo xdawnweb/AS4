@@ -113,6 +113,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes p7zip-full
+      - name: Install 7-Zip for FXPL tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes p7zip-full
       - name: Test Haxe geometry, animation, and game modules
         run: |
           haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src \
