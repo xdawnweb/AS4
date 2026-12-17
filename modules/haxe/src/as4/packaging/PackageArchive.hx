@@ -117,6 +117,75 @@ class PackageArchive {
         }
     }
 
+    public static function readSevenZip(path:String):StringMap<Bytes> {
+        var absolute = Path.normalize(FileSystem.absolutePath(path));
+        if (!FileSystem.exists(absolute) || FileSystem.isDirectory(absolute)) throw new haxe.Exception("Package must be an existing regular file: " + path);
+        var process = new sys.io.Process(sevenZipExecutable(), ["l", "-slt", absolute]);
+        var listing = process.stdout.readAll().toString();
+        var errors = process.stderr.readAll().toString();
+        var code = process.exitCode(); process.close();
+        if (code != 0) throw new haxe.Exception("7-Zip could not inspect FXPL: " + errors);
+        var first = true;
+        for (line in listing.split("\n")) if (StringTools.startsWith(line, "Path = ")) {
+            if (first) { first = false; continue; }
+            var entry = StringTools.trim(line.substr(7)).split("\r").join("");
+            if (entry != "") {
+                if (StringTools.endsWith(entry, "/")) entry = entry.substr(0, entry.length - 1);
+                validateEntryPath(entry);
+            }
+        }
+        if (first) throw new haxe.Exception("Invalid 7-Zip archive listing.");
+        var temp = Path.join([Sys.getCwd(), ".as4-fxpl-extract-" + Std.random(1000000000)]);
+        ensureDirectory(temp);
+        try {
+            var extractCode = Sys.command(sevenZipExecutable(), ["x", "-y", "-snl-", "-o" + temp, absolute]);
+            if (extractCode != 0) throw new haxe.Exception("7-Zip extraction failed with exit code " + extractCode);
+            var entries = new StringMap<Bytes>();
+            collectExtracted(temp, temp, entries);
+            return entries;
+        } finally { deleteTree(temp); }
+    }
+
+    public static function writeSevenZip(path:String, entries:StringMap<Bytes>, replaceExisting:Bool):Void {
+        var target = Path.normalize(FileSystem.absolutePath(path));
+        var parent = Path.directory(target); if (parent == "") parent = Sys.getCwd();
+        ensureDirectory(parent);
+        if (FileSystem.exists(target) && !replaceExisting) throw new haxe.Exception("Refusing to overwrite existing package: " + target);
+        var staging = Path.join([parent, ".as4-fxpl-stage-" + Std.random(1000000000)]);
+        var temporary = target + ".tmp-" + Std.random(1000000000);
+        ensureDirectory(staging);
+        try {
+            for (name in entries.keys()) {
+                var safe = validateEntryPath(name);
+                var destination = Path.join([staging, safe]);
+                ensureDirectory(Path.directory(destination));
+                File.saveBytes(destination, entries.get(name));
+            }
+            var cwd = Sys.getCwd();
+            try {
+                Sys.setCwd(staging);
+                var code = Sys.command(sevenZipExecutable(), ["a", "-t7z", "-m0=LZMA2", "-mx=9", temporary, "."]);
+                if (code != 0) throw new haxe.Exception("7-Zip LZMA2 archive creation failed with exit code " + code);
+            } finally { Sys.setCwd(cwd); }
+            if (!FileSystem.exists(temporary)) throw new haxe.Exception("7-Zip did not create the FXPL output.");
+            if (!FileSystem.exists(target)) FileSystem.rename(temporary, target); else {
+                var backup = target + ".backup-" + Std.random(1000000000);
+                try { FileSystem.rename(target, backup); FileSystem.rename(temporary, target); FileSystem.deleteFile(backup); }
+                catch (error:Dynamic) {
+                    if (FileSystem.exists(temporary)) FileSystem.deleteFile(temporary);
+                    if (FileSystem.exists(backup)) { if (FileSystem.exists(target)) FileSystem.deleteFile(target); FileSystem.rename(backup, target); }
+                    throw error;
+                }
+            }
+        } catch (error:Dynamic) { if (FileSystem.exists(temporary)) FileSystem.deleteFile(temporary); throw error; }
+        finally { deleteTree(staging); }
+    }
+
+    static function sevenZipExecutable():String {
+        var configured = Sys.getEnv("AS4_7Z_BIN");
+        return configured == null || configured == "" ? "7z" : configured;
+    }
+
     public static function validateEntryPath(path:String):String {
         if (path == null || path == "" || path.indexOf("\u0000") >= 0) {
             throw new haxe.Exception("Package entry path must not be empty.");
@@ -171,6 +240,7 @@ class PackageArchive {
                 collectExtracted(root, full, entries);
             } else {
                 var safeName = validateEntryPath(relative);
+                if (Path.normalize(FileSystem.fullPath(full)) != Path.normalize(full)) throw new haxe.Exception("Symbolic links are not allowed in FXPL archives: " + relative);
                 if (entries.exists(safeName)) {
                     throw new haxe.Exception("Legacy FXPL contains duplicate entries: " + safeName);
                 }

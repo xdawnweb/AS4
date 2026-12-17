@@ -102,7 +102,9 @@ class TestMain {
             File.saveContent(Path.join([framework, "Framework.as4"]), "let ready = true;");
             var fxpl = Path.join([root, "framework.fxpl"]);
             PackageManager.createFxpl("test-framework", "1.0.0", framework, fxpl);
-            assert(PackageManager.validate(fxpl) == "FXPL v2 (framework source archive)", "FXPL v2 validation");
+            assert(PackageManager.validate(fxpl) == "FXPL v2 (7z/LZMA2 framework archive)", "FXPL v2 validation");
+            var signature = File.getBytes(fxpl);
+            assert(signature.length >= 6 && signature.get(0) == 0x37 && signature.get(1) == 0x7A && signature.get(2) == 0xBC && signature.get(3) == 0xAF && signature.get(4) == 0x27 && signature.get(5) == 0x1C, "FXPL 7z signature");
             assert(PackageManager.list(fxpl).join(",") == "fxpl.json,src/Framework.as4", "FXPL listing");
             var replacement = Path.join([root, "replacement.as4"]);
             File.saveContent(replacement, "let ready = false;");

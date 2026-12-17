@@ -109,6 +109,10 @@ jobs:
         run: |
           haxelib install haxeui-core
           haxelib install haxeui-html5
+      - name: Install 7-Zip for FXPL package tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes p7zip-full
       - name: Test Haxe geometry, animation, and game modules
         run: |
           haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src \

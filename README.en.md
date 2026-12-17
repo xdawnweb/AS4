@@ -133,7 +133,7 @@ framework smoke test with
 
 The compiler can package an already compiled standard SWF with its SWC catalog
 and source files, or compress framework source files into the project-defined
-`.fxpl` 7-Zip format:
+`.fxpl` 7z format using LZMA2 compression:
 
 ```sh
 java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar \
@@ -144,7 +144,7 @@ java -jar compiler/java/target/as4-compiler-0.1.0-SNAPSHOT-all.jar \
 
 The SWC command delegates ZIP creation and input validation to the Haxe
 packager in `modules/haxe/src`; Haxe must be available on `PATH` or through
-`HAXE_BIN`. It packages existing compiler output and source files; it does not
+`HAXE_BIN`. FXPL creation and editing also require the 7-Zip command-line tool (`7z`); set `AS4_7Z_BIN` if needed. The FXPL manifest identifies its canonical container as `7z` and compression as `LZMA2`. It packages existing compiler output and source files; it does not
 compile host-language sources to SWF. The Theia IDE exposes all package
 operations as GUI commands.
 

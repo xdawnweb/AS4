@@ -28,7 +28,7 @@ class PackageManager {
         entries.set("catalog.xml", File.getBytes(catalog));
         for (source in sources) entries.set("src/" + source.relative, File.getBytes(source.path));
         validateSwc(entries);
-        PackageArchive.writeZip(outputPath, entries, false);
+        PackageArchive.writeSevenZip(outputPath, entries, false);
     }
 
     public static function createFxpl(name:String, version:String, sourceDirectory:String, outputPath:String):Void {
@@ -62,7 +62,7 @@ class PackageManager {
         if (kind == "fxpl") {
             var manifest:Dynamic = haxe.Json.parse(entries.get("fxpl.json").toString());
             var version = Std.int(Reflect.field(manifest, "formatVersion"));
-            return "FXPL v" + version + " (framework source archive)";
+            return "FXPL v" + version + " (7z/LZMA2 framework archive)";
         }
         return "SWC (library.swf + catalog.xml + source)";
     }
@@ -100,7 +100,7 @@ class PackageManager {
         } else {
             validateSwc(entries);
         }
-        PackageArchive.writeZip(packagePath, entries, true);
+        if (kind == "fxpl") PackageArchive.writeSevenZip(packagePath, entries, true); else PackageArchive.writeZip(packagePath, entries, true);
     }
 
     public static function remove(packagePath:String, entryPath:String):Void {
@@ -131,9 +131,8 @@ class PackageManager {
             throw new haxe.Exception("Package must be an existing regular file: " + path);
         }
         var input = File.getBytes(path);
-        if (isSevenZip(input)) {
-            throw new haxe.Exception("Legacy FXPL v1 uses a 7-Zip container. Convert it with the legacy Java FXPL tool before editing with the Haxe package manager.");
-        }
+        if (isSevenZip(input)) return PackageArchive.readSevenZip(path);
+        // Read transitional ZIP FXPL archives; editing rewrites them as 7z/LZMA2.
         return PackageArchive.readZip(path);
     }
 
@@ -247,7 +246,8 @@ class PackageManager {
         if (oldManifest == null) throw new haxe.Exception("FXPL manifest is missing.");
         var manifest:Dynamic = haxe.Json.parse(oldManifest.toString());
         Reflect.setField(manifest, "formatVersion", 2);
-        Reflect.setField(manifest, "container", "zip");
+        Reflect.setField(manifest, "container", "7z");
+        Reflect.setField(manifest, "compression", "LZMA2");
         Reflect.setField(manifest, "createdBy", "Haxe");
         var sources = [for (name in entries.keys()) if (StringTools.startsWith(name, "src/")) name];
         sources.sort(Reflect.compare);
@@ -260,7 +260,8 @@ class PackageManager {
         var manifest = {
             format: "FXPL",
             formatVersion: 2,
-            container: "zip",
+            container: "7z",
+            compression: "LZMA2",
             createdBy: "Haxe",
             name: name,
             version: version,

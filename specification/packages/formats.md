@@ -29,22 +29,24 @@ host-language source into ActionScript bytecode.
 
 ## FXPL frameworks
 
-`.fxpl` is the AS4 framework package format. New releases use FXPL v2, a ZIP
-archive created and edited by the Haxe package engine. Its `fxpl.json`
-manifest records format version, package name/version, framework kind, and
-the source-file index. Framework source files are stored under `src/`.
+`.fxpl` is the AS4 framework package format. New releases use FXPL v2 in a
+7-Zip container with the LZMA2 compression method (7z signature
+`37 7A BC AF 27 1C`). The Haxe package engine creates, reads, validates,
+extracts, and edits these archives. Its `fxpl.json` manifest records the
+format version, package name/version, framework kind, container (`7z`),
+compression (`LZMA2`), and source-file index. Framework source files are
+stored under `src/`.
 
-The previous FXPL v1 7-Zip/LZMA2 format is a legacy format. The Haxe reader
-does not currently import v1 archives; convert existing v1 packages with
-the legacy Java tooling before editing them with the Haxe package manager.
-New package creation always emits FXPL v2.
+FXPL v1 7z/LZMA2 packages remain readable. Transitional FXPL v2 ZIP archives
+from earlier AS4 builds remain readable and are converted to 7z/LZMA2 on the
+next edit. New package creation always emits FXPL v2 with 7z/LZMA2.
 
 ## Haxe package manager
 
 The archive I/O, source indexing, manifest validation, package creation,
 listing, extraction, source replacement, and source removal are implemented
 in Haxe under `modules/haxe/src/as4/packaging/`. Java compiler commands
-launch this Haxe implementation and do not manipulate SWC/FXPL ZIP entries.
+launch this Haxe implementation and do not manipulate archive entries. SWC uses ZIP; FXPL uses 7z/LZMA2.
 
 Create an FXPL framework package:
 
@@ -68,7 +70,7 @@ haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain put output.fxpl
 haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain remove output.fxpl src/Obsolete.as4
 ```
 
-The package manager rejects unsafe archive paths, duplicate entries,
+FXPL creation and editing require the 7-Zip command-line tool; set `AS4_7Z_BIN` if its executable is not named `7z`. The package manager rejects unsafe archive paths, duplicate entries,
 malformed manifests, invalid SWF signatures/catalogs, and attempts to remove
 required SWC metadata. FXPL source edits refresh the manifest index. New
 package creation refuses to overwrite an existing output. FXPL v2 is an
