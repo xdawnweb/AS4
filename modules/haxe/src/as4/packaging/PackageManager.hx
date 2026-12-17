@@ -279,7 +279,9 @@ class PackageManager {
         if (!FileSystem.exists(absolute) || !FileSystem.isDirectory(absolute)) {
             throw new haxe.Exception("Source path must be a directory: " + path);
         }
-        return Path.normalize(FileSystem.fullPath(absolute));
+        var canonical = Path.normalize(FileSystem.fullPath(absolute));
+        if (canonical != absolute) throw new haxe.Exception("Source directory must not be a symbolic link.");
+        return canonical;
     }
 
     static function collectSources(root:String):Array<{path:String, relative:String}> {
@@ -297,8 +299,8 @@ class PackageManager {
             if (GENERATED_DIRECTORIES.indexOf(name) >= 0) continue;
             var path = Path.join([directory, name]);
             var canonical = Path.normalize(FileSystem.fullPath(path));
-            if (canonical != path && !StringTools.startsWith(canonical, rootPrefix(directory))) {
-                throw new haxe.Exception("Symbolic links outside the source tree are not allowed: " + path);
+            if (canonical != Path.normalize(path)) {
+                throw new haxe.Exception("Symbolic links are not allowed in package source trees: " + path);
             }
             var relative = relativeDirectory == "" ? name : relativeDirectory + "/" + name;
             if (FileSystem.isDirectory(path)) {
@@ -307,11 +309,6 @@ class PackageManager {
                 result.push({path: path, relative: relative.split("\\").join("/")});
             }
         }
-    }
-
-    static function rootPrefix(directory:String):String {
-        var normalized = Path.normalize(FileSystem.fullPath(directory));
-        return StringTools.endsWith(normalized, "/") ? normalized : normalized + "/";
     }
 
 

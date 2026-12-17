@@ -31,10 +31,10 @@ class PackageArchive {
 
         var entries = new StringMap<Bytes>();
         for (entry in decoded) {
-            var name = validateEntryPath(entry.fileName);
             if (StringTools.endsWith(entry.fileName, "/")) {
                 continue;
             }
+            var name = validateEntryPath(entry.fileName);
             if (entries.exists(name)) {
                 throw new haxe.Exception("Package contains a duplicate entry: " + name);
             }

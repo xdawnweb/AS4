@@ -54,16 +54,18 @@ dependency on or connection to the existing Dart foundation package.
 - **`.swc`** is a standard SWC ZIP archive containing `library.swf`,
   `catalog.xml`, and `src/`. The SWF and catalog must already have been
   produced by a compatible compiler/toolchain.
-- **`.fxpl`** is the project-defined AS4 framework package: a 7-Zip/LZMA2
-  archive containing `fxpl.json` and source files under `src/`.
-- **`.xsp`, `.xspx`, and `.xspb`** are Xdawn security policy source and signed
-  binary formats; see the [security policy specification](../specification/security/policies.md).
+- **`.fxpl`** is the AS4-defined framework source package. New FXPL v2
+  releases use a ZIP container with `fxpl.json` and source files under
+  `src/`. FXPL v1 7-Zip/LZMA2 files are legacy and require conversion before
+  editing with the Haxe-native package manager.
+- **`.xsp`, `.xspx`, and `.xspb`** are Xdawn security policy source and
+  signed binary formats; see the [security policy specification](../specification/security/policies.md).
 
-The compiler CLI provides packaging commands and the Theia IDE exposes them
-through GUI dialogs. The Haxe backend can compile the currently supported AS4
-subset to standard SWF/AVM2 output, and a Haxe tool creates an AS4-specific
-SWZ cache archive. Neither result makes host-language libraries importable
-from `.as4`; Ruffle compatibility is not yet verified.
+The Haxe package manager creates, validates, lists, extracts, and edits SWC
+and FXPL v2 packages. Java compiler commands delegate to the Haxe package
+engine. SWC packaging does not compile host-language source into ActionScript
+bytecode. The Haxe backend can compile the currently supported AS4 subset to
+standard SWF/AVM2 output; Ruffle compatibility is not yet verified.
 
 Java libraries are built and tested with the root Maven build. Haxe and Julia
 modules have independent test commands documented in
