@@ -2,9 +2,15 @@ name: AS4 Web Build and Deploy
 
 on:
   push:
-    branches: [build/web]
+    branches: [main]
     paths:
-      - "source/**"
+      - "build/web/**"
+      - "ide/**"
+      - "modules/**"
+      - "compiler/**"
+      - "language-server/**"
+      - "libraries/**"
+      - "frameworks/**"
       - ".github/workflows/nextjs.yml"
   workflow_dispatch:
 
