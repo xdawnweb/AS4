@@ -47,53 +47,6 @@ class PackageArchive {
         return entries;
     }
 
-    public static function readLegacySevenZip(path:String):StringMap<Bytes> {
-        var absolute = FileSystem.fullPath(path);
-        var temporary = Path.join([Sys.getCwd(), ".as4-fxpl-import-" + Std.random(1000000000)]);
-        FileSystem.createDirectory(temporary);
-        var tools = new Array<String>();
-        var configured = Sys.getEnv("AS4_7Z_BIN");
-        if (configured != null && configured != "") {
-            tools.push(configured);
-        } else {
-            tools = ["7z", "7zz", "7za"];
-        }
-
-        var extracted = false;
-        var lastError = "";
-        for (tool in tools) {
-            try {
-                var process = new sys.io.Process(tool,
-                    ["x", "-y", "-bso0", "-bsp0", "-bse0", "-o" + temporary, absolute]);
-                var exitCode = process.exitCode();
-                process.close();
-                if (exitCode == 0) {
-                    extracted = true;
-                    break;
-                }
-                lastError = tool + " exited with code " + exitCode;
-            } catch (error:Dynamic) {
-                lastError = tool + ": " + Std.string(error);
-            }
-        }
-
-        if (!extracted) {
-            deleteTree(temporary);
-            throw new haxe.Exception(
-                "This is a legacy FXPL v1 7-Zip archive. Install 7-Zip or set AS4_7Z_BIN to import it. " + lastError);
-        }
-
-        var entries = new StringMap<Bytes>();
-        try {
-            collectExtracted(temporary, temporary, entries);
-        } catch (error:Dynamic) {
-            deleteTree(temporary);
-            throw error;
-        }
-        deleteTree(temporary);
-        return entries;
-    }
-
     public static function writeZip(path:String, entries:StringMap<Bytes>, replaceExisting:Bool):Void {
         var target = Path.normalize(FileSystem.absolutePath(path));
         var parent = Path.directory(target);

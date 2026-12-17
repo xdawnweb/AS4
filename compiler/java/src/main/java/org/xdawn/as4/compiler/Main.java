@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import org.xdawn.as4.packaging.As4PackageTool;
 
 public final class Main {
     private Main() {
@@ -96,7 +95,8 @@ public final class Main {
                 HaxeSwcPackager.run(List.of("create-fxpl", args[1], args[2], Path.of(args[3]).toAbsolutePath().normalize().toString(), Path.of(args[4]).toAbsolutePath().normalize().toString()));
                 out.println("FXPL framework package created: " + args[4]);
                 return 0;
-            } catch (IOException | IllegalArgumentException exception) {
+            } catch (IOException | InterruptedException | IllegalArgumentException exception) {
+                if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
                 err.println("as4: FXPL packaging failed: " + exception.getMessage());
                 return 1;
             }
@@ -160,7 +160,7 @@ public final class Main {
             }
         }
         if (args.length != 2 || !(args[0].equals("check") || args[0].equals("run"))) {
-            err.println("Usage: as4 <check|run> <source-file> | convert-as <source.as> <output.as4> | compile-swf <source.as4> <output.swf> [swf-version] | package-swz <source.swf> <output.swz> | package-air <source.as4> <output.air> <certificate.p12> | package-fxpl <name> <version> <source-dir> <output.fxpl> | package-swc <library.swf> <catalog.xml> <source-dir> <output.swc> | policy <keygen|create|compile|add|verify> ...");
+            err.println("Usage: as4 <check|run> <source-file> | convert-as <source.as> <output.as4> | compile-swf <source.as4> <output.swf> [swf-version] | package-swz <source.swf> <output.swz> | package-air <source.as4> <output.air> <certificate.p12> | package-fxpl <name> <version> <source-dir> <output.fxpl> | package-swc <library.swf> <catalog.xml> <source-dir> <output.swc> | package-list <package> | package-validate <package> | package-extract <package> <entry> <output> | package-put <package> <entry> <source> | package-remove <package> <entry> | policy <keygen|create|compile|add|verify> ...");
             return 2;
         }
 

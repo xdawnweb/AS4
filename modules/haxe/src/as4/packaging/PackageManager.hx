@@ -9,8 +9,8 @@ import sys.io.File;
 /**
  * High-level SWC and FXPL package creation, validation and editing API.
  * SWC uses the standard ZIP layout. New FXPL v2 packages use a Haxe-native
- * ZIP container; legacy FXPL v1 7-Zip packages can be imported and are
- * upgraded to v2 when an edit is saved.
+ * ZIP container. Legacy FXPL v1 7-Zip packages are identified but not
+ * extracted by this Haxe reader; convert them with the legacy Java tool.
  */
 class PackageManager {
     static final GENERATED_DIRECTORIES = [
@@ -132,10 +132,7 @@ class PackageManager {
         }
         var input = File.getBytes(path);
         if (isSevenZip(input)) {
-            if (!StringTools.endsWith(path.toLowerCase(), ".fxpl")) {
-                throw new haxe.Exception("7-Zip compatibility import is supported only for legacy .fxpl files.");
-            }
-            return PackageArchive.readLegacySevenZip(path);
+            throw new haxe.Exception("Legacy FXPL v1 uses a 7-Zip container. Convert it with the legacy Java FXPL tool before editing with the Haxe package manager.");
         }
         return PackageArchive.readZip(path);
     }
@@ -317,8 +314,5 @@ class PackageManager {
         return StringTools.endsWith(normalized, "/") ? normalized : normalized + "/";
     }
 
-    static function isSevenZip(bytes:Bytes):Bool {
-        return bytes.length >= 6 && bytes.get(0) == 0x37 && bytes.get(1) == 0x7a
-            && bytes.get(2) == 0xbc && bytes.get(3) == 0xaf && bytes.get(4) == 0x27 && bytes.get(5) == 0x1c;
-    }
+
 }
