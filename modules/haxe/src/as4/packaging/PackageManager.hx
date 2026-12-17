@@ -137,6 +137,18 @@ class PackageManager {
         return PackageArchive.readZip(path);
     }
 
+    /** Detects the 7-Zip container signature used by legacy FXPL v1 archives. */
+    static function isSevenZip(input:Bytes):Bool {
+        return input != null
+            && input.length >= 6
+            && input.get(0) == 0x37
+            && input.get(1) == 0x7A
+            && input.get(2) == 0xBC
+            && input.get(3) == 0xAF
+            && input.get(4) == 0x27
+            && input.get(5) == 0x1C;
+    }
+
     static function validatePackage(path:String, entries:StringMap<Bytes>):String {
         var lower = path.toLowerCase();
         if (StringTools.endsWith(lower, ".swc")) {
