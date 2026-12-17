@@ -2,15 +2,9 @@ name: AS4 Web Build and Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [build/web]
     paths:
-      - "build/web/**"
-      - "ide/**"
-      - "modules/**"
-      - "compiler/**"
-      - "language-server/**"
-      - "libraries/**"
-      - "frameworks/**"
+      - "source/**"
       - ".github/workflows/nextjs.yml"
   workflow_dispatch:
 
@@ -26,9 +20,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
-      - name: Checkout SHA-256 Git repository
+      - name: Checkout AS4 main sources and build toolchains
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,6 +32,15 @@ jobs:
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags origin main
           git checkout -B main FETCH_HEAD
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags origin build/web
+          mkdir -p "$RUNNER_TEMP/as4-web-source"
+          git archive FETCH_HEAD source | tar -x -C "$RUNNER_TEMP/as4-web-source"
+          test -f "$RUNNER_TEMP/as4-web-source/source/nextjs/package.json"
+          test -f "$RUNNER_TEMP/as4-web-source/source/aspnetcore/As4.WebHost/As4.WebHost.fsproj"
+          rm -rf build/web/nextjs build/web/aspnetcore
+          mkdir -p build/web
+          cp -a "$RUNNER_TEMP/as4-web-source/source/nextjs" build/web/nextjs
+          cp -a "$RUNNER_TEMP/as4-web-source/source/aspnetcore" build/web/aspnetcore
       - uses: actions/setup-node@v6
         with:
           node-version: "26.14.0"
@@ -98,13 +101,13 @@ jobs:
         run: |
           julia --project=libraries/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
           julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
-      - name: Build Next.js static frontend
+      - name: Build TypeScript and Next.js browser IDE
         working-directory: build/web/nextjs
         run: |
           npm install --no-audit --no-fund
           npm run typecheck
           npm run build
-      - name: Publish static frontend to build/web branch
+      - name: Publish static frontend while preserving web source and workflow
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -112,13 +115,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pages"
           cp -a build/web/nextjs/out/. "$RUNNER_TEMP/pages/"
           git fetch origin build/web:refs/remotes/origin/build/web 2>/dev/null || true
-          if git show-ref --verify --quiet refs/remotes/origin/build/web; then
-            git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web
-          else
-            git worktree add --detach "$RUNNER_TEMP/web-branch" HEAD
-            git -C "$RUNNER_TEMP/web-branch" switch --orphan build/web
-          fi
-          find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 ! -name .git ! -name source -exec rm -rf {} +
+          git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web
+          find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 ! -name .git ! -name source ! -name .github -exec rm -rf {} +
           cp -a "$RUNNER_TEMP/pages/." "$RUNNER_TEMP/web-branch/"
           cd "$RUNNER_TEMP/web-branch"
           git config user.name "github-actions[bot]"
@@ -134,7 +132,7 @@ jobs:
           curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
           bash "$RUNNER_TEMP/dotnet-install.sh" --runtime aspnetcore --version 11.0.1 --install-dir "$RUNNER_TEMP/aspnetcore-runtime"
           "$RUNNER_TEMP/aspnetcore-runtime/dotnet" --list-runtimes
-      - name: Publish ASP.NET Core 11.0.1 host artifact
+      - name: Publish integrated F# / ASP.NET Core 11.0.1 host
         run: dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -p:RuntimeFrameworkVersion=11.0.1 -o "$RUNNER_TEMP/as4-webhost"
       - name: Stage Theia browser workbench artifacts
         run: |
@@ -155,7 +153,7 @@ jobs:
   windows-jscript:
     runs-on: windows-latest
     steps:
-      - name: Checkout SHA-256 Git repository
+      - name: Checkout AS4 main sources
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
