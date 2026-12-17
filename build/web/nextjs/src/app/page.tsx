@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 const sample = 'let message = "Hello, AS4";\nprint(message);';
-const apiBase = process.env.NEXT_PUBLIC_AS4_API_URL || "https://xdawnweb.github.io/api";
+const apiBase = process.env.NEXT_PUBLIC_AS4_API_URL || "/AS4/api";
 const theiaUrl = process.env.NEXT_PUBLIC_AS4_THEIA_URL;
 
 type ConsoleTool = "java" | "julia";
