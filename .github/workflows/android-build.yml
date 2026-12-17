@@ -2,7 +2,7 @@ name: AS4 Android Build
 on:
   push:
     branches: [build/android]
-    paths-ignore: ["android-env/binaries/dist/**", "**/*.md"]
+    paths-ignore: ["android-env/android-env/binaries/dist/**", "**/*.md"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           test -s source-main/compiler/java/src/main/java/org/xdawn/as4/compiler/Main.java
           test -s source-main/modules/julia/Project.toml
-          test -s android-env/binaries/compiler-android/app/build.gradle.kts
+          test -s android-env/android-env/binaries/compiler-android/app/build.gradle.kts
           echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "AS4_ANDROID_ENV_SHA=$(git -C android-env rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: binaries/ide-nextjs/package.json
+          cache-dependency-path: android-env/android-env/binaries/ide-nextjs/package.json
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -53,7 +53,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip unzip p7zip-full
       - name: Build offline Next.js IDE
-        working-directory: android-env/binaries/ide-nextjs
+        working-directory: android-env/android-env/binaries/ide-nextjs
         run: |
           npm install --no-audit --no-fund
           npm run typecheck
@@ -64,57 +64,57 @@ jobs:
         run: |
           set -euo pipefail
           flutter create --template=module --org xyz.xdawnweb --project-name as4_ide --no-pub /tmp/as4_ide_template
-          mkdir -p binaries/ide-flutter/.android
-          cp -R /tmp/as4_ide_template/.android/. binaries/ide-flutter/.android/
-          mkdir -p binaries/ide-flutter/assets/ide binaries/ide-flutter/assets
-          cp -R binaries/ide-nextjs/out/. binaries/ide-flutter/assets/ide/
-          haxe -cp binaries/launcher-haxe/src -main AS4LauncherMetadata --interp > binaries/ide-flutter/assets/launcher-metadata.json
-          mkdir -p binaries/compiler-android/app/src/main/assets
-          cp source-main/LICENSE binaries/compiler-android/app/src/main/assets/LICENSE.txt
-          cp -R source-main/modules/julia binaries/compiler-android/app/src/main/assets/julia
-          (cd binaries/ide-flutter && flutter pub get)
+          mkdir -p android-env/binaries/ide-flutter/.android
+          cp -R /tmp/as4_ide_template/.android/. android-env/binaries/ide-flutter/.android/
+          mkdir -p android-env/binaries/ide-flutter/assets/ide android-env/binaries/ide-flutter/assets
+          cp -R android-env/binaries/ide-nextjs/out/. android-env/binaries/ide-flutter/assets/ide/
+          haxe -cp android-env/binaries/launcher-haxe/src -main AS4LauncherMetadata --interp > android-env/binaries/ide-flutter/assets/launcher-metadata.json
+          mkdir -p android-env/binaries/compiler-android/app/src/main/assets
+          cp source-main/LICENSE android-env/binaries/compiler-android/app/src/main/assets/LICENSE.txt
+          cp -R source-main/modules/julia android-env/binaries/compiler-android/app/src/main/assets/julia
+          (cd android-env/binaries/ide-flutter && flutter pub get)
       - name: Generate Flutter Android include
-        run: test -f binaries/ide-flutter/.android/include_flutter.groovy
+        run: test -f android-env/binaries/ide-flutter/.android/include_flutter.groovy
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
       - name: Configure Flutter SDK
-        run: echo "flutter.sdk=$FLUTTER_ROOT" > binaries/compiler-android/local.properties
+        run: echo "flutter.sdk=$FLUTTER_ROOT" > android-env/binaries/compiler-android/local.properties
       - name: Build Android compiler preview APK
-        run: gradle --no-daemon -p binaries/compiler-android :app:assembleDebug --stacktrace
+        run: gradle --no-daemon -p android-env/binaries/compiler-android :app:assembleDebug --stacktrace
       - name: Package offline IDE OBB
         run: |
           set -euo pipefail
-          mkdir -p binaries/dist/obb-stage
-          cp -R binaries/ide-flutter/assets/ide/. binaries/dist/obb-stage/
-          cp binaries/ide-flutter/assets/launcher-metadata.json binaries/dist/obb-stage/
-          (cd binaries/dist/obb-stage && zip -qr ../main.1.xyz.xdawnweb.actionscript4.obb .)
-          cp binaries/compiler-android/app/build/outputs/apk/debug/app-debug.apk binaries/dist/as4-compiler.apk
-          cp source-main/LICENSE binaries/dist/LICENSE.txt
-          unzip -t binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb
+          mkdir -p android-env/binaries/dist/obb-stage
+          cp -R android-env/binaries/ide-flutter/assets/ide/. android-env/binaries/dist/obb-stage/
+          cp android-env/binaries/ide-flutter/assets/launcher-metadata.json android-env/binaries/dist/obb-stage/
+          (cd android-env/binaries/dist/obb-stage && zip -qr ../main.1.xyz.xdawnweb.actionscript4.obb .)
+          cp android-env/binaries/compiler-android/app/build/outputs/apk/debug/app-debug.apk android-env/binaries/dist/as4-compiler.apk
+          cp source-main/LICENSE android-env/binaries/dist/LICENSE.txt
+          unzip -t android-env/binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb
       - name: Build supported non-Dart framework FXPL
         run: |
-          chmod +x binaries/scripts/build-framework-fxpl.sh
-          binaries/scripts/build-framework-fxpl.sh source-main binaries/dist/fxpl
+          chmod +x android-env/binaries/scripts/build-framework-fxpl.sh
+          android-env/binaries/scripts/build-framework-fxpl.sh source-main android-env/binaries/dist/fxpl
       - name: Write build readiness report
         if: always()
         run: |
-          mkdir -p binaries/dist
+          mkdir -p android-env/binaries/dist
           {
             echo "# AS4 Android build readiness"
             echo "- Canonical source branch: main ($AS4_SOURCE_SHA)"
             echo "- Android build environment branch: build/android ($AS4_ANDROID_ENV_SHA)"
-            test -s binaries/dist/as4-compiler.apk && echo "- Java compiler APK: BUILT" || echo "- Java compiler APK: NOT BUILT"
-            test -s binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb && echo "- Offline IDE OBB: BUILT" || echo "- Offline IDE OBB: NOT BUILT"
+            test -s android-env/binaries/dist/as4-compiler.apk && echo "- Java compiler APK: BUILT" || echo "- Java compiler APK: NOT BUILT"
+            test -s android-env/binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb && echo "- Offline IDE OBB: BUILT" || echo "- Offline IDE OBB: NOT BUILT"
             echo "- Julia Android runtime: BLOCKED (no supported Android runtime supplied)"
             echo "- Library SWC generation: BLOCKED (no host-language-to-AVM2 compiler for all library languages)"
             echo "- Dart plugin APKS: BLOCKED (Dart-to-AVM2 compiler and signed artifact receiver missing)"
             echo "- Final XAPK: BLOCKED (dedicated license-gated installer missing)"
-          } > binaries/dist/BUILD_READINESS.md
+          } > android-env/binaries/dist/BUILD_READINESS.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: as4-android-preview-${{ github.run_number }}
-          path: binaries/dist/
+          path: android-env/binaries/dist/
           if-no-files-found: warn
           retention-days: 30
