@@ -2,7 +2,7 @@ name: AS4 Android Build
 on:
   push:
     branches: [build/android]
-    paths-ignore: ["android-env/android-env/binaries/dist/**", "**/*.md"]
+    paths-ignore: ["binaries/dist/**", "**/*.md"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           test -s source-main/compiler/java/src/main/java/org/xdawn/as4/compiler/Main.java
           test -s source-main/modules/julia/Project.toml
-          test -s android-env/android-env/binaries/compiler-android/app/build.gradle.kts
+          test -s android-env/binaries/compiler-android/app/build.gradle.kts
           echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "AS4_ANDROID_ENV_SHA=$(git -C android-env rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: android-env/android-env/binaries/ide-nextjs/package.json
+          cache-dependency-path: android-env/binaries/ide-nextjs/package.json
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -53,7 +53,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip unzip p7zip-full
       - name: Build offline Next.js IDE
-        working-directory: android-env/android-env/binaries/ide-nextjs
+        working-directory: android-env/binaries/ide-nextjs
         run: |
           npm install --no-audit --no-fund
           npm run typecheck
@@ -81,7 +81,7 @@ jobs:
       - name: Configure Flutter SDK
         run: echo "flutter.sdk=$FLUTTER_ROOT" > android-env/binaries/compiler-android/local.properties
       - name: Build Android compiler preview APK
-        run: gradle --no-daemon -p android-env/binaries/compiler-android :app:assembleDebug --stacktrace
+        run: gradle --no-daemon -Pas4SourceDir="$GITHUB_WORKSPACE/source-main" -p android-env/binaries/compiler-android :app:assembleDebug --stacktrace
       - name: Package offline IDE OBB
         run: |
           set -euo pipefail
