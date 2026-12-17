@@ -29,9 +29,17 @@ jobs:
           set -euo pipefail
           test -s source-main/compiler/java/src/main/java/org/xdawn/as4/compiler/Main.java
           test -s source-main/modules/julia/Project.toml
-          test -s android-env/binaries/compiler-android/app/build.gradle.kts
+          test -d source-main/modules/haxe/src/as4/packaging
+          test -d source-main/libraries
+          test -d source-main/frameworks
+          test -d source-main/compiler/java/src/main/java
+          test -d android-env/binaries/compiler-android/app
+          test -d android-env/binaries/ide-nextjs
+          test -d android-env/binaries/ide-flutter
           echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "AS4_ANDROID_ENV_SHA=$(git -C android-env rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "AS4_SOURCE_BRANCH=main" >> "$GITHUB_ENV"
+          echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
