@@ -6,6 +6,7 @@ open System.Text.Json.Serialization
 open System.Threading.Tasks
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
+open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
 
 type ConsoleRequest =
@@ -57,7 +58,7 @@ let main =
             let configured = Environment.GetEnvironmentVariable("AS4_ALLOWED_ORIGINS")
             let origins =
                 if String.IsNullOrWhiteSpace(configured) then
-                    [| "https://actionscript4.localplayer.dev" |]
+                    [| "https://xdawnweb.github.io" |]
                 else
                     configured.Split(',', StringSplitOptions.RemoveEmptyEntries ||| StringSplitOptions.TrimEntries)
             policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod() |> ignore)) |> ignore
@@ -92,7 +93,7 @@ let main =
                         return Results.Problem("Julia analysis service returned " + string (int response.StatusCode) + ": " + responseBody, statusCode = 503)
                 with error ->
                     return Results.Problem("Julia analysis service is unavailable: " + error.Message, statusCode = 503)
-        }) :> Task<IResult>) |> ignore
+        })) |> ignore
 
     app.MapPost("/api/console/{tool}", Func<string, ConsoleRequest, Task<IResult>>(fun tool request ->
         task {
@@ -148,7 +149,7 @@ let main =
                             return Results.Problem("Julia analysis service is unavailable: " + error.Message, statusCode = 503)
                 else
                     return Results.NotFound()
-        }) :> Task<IResult>) |> ignore
+        })) |> ignore
 
     app.Run()
     0
