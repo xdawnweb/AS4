@@ -1,0 +1,169 @@
+name: AS4 Web Build and Deploy
+
+on:
+  push:
+    branches: [build/web]
+    paths:
+      - "source/**"
+      - ".github/workflows/nextjs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: as4-web-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout AS4 main sources and build toolchains
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags origin main
+          git checkout -B main FETCH_HEAD
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags origin build/web
+          mkdir -p "$RUNNER_TEMP/as4-web-source"
+          git archive FETCH_HEAD source | tar -x -C "$RUNNER_TEMP/as4-web-source"
+          test -f "$RUNNER_TEMP/as4-web-source/source/nextjs/package.json"
+          test -f "$RUNNER_TEMP/as4-web-source/source/aspnetcore/As4.WebHost/As4.WebHost.fsproj"
+          rm -rf build/web/nextjs build/web/aspnetcore
+          mkdir -p build/web
+          cp -a "$RUNNER_TEMP/as4-web-source/source/nextjs" build/web/nextjs
+          cp -a "$RUNNER_TEMP/as4-web-source/source/aspnetcore" build/web/aspnetcore
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26.14.0"
+          cache: npm
+          cache-dependency-path: ide/theia/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.100"
+      - uses: HaxeFoundation/setup-haxe@v2
+        with:
+          haxe-version: "4.3.7"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.13.4"
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gfortran p7zip-full
+      - name: Build Java compiler, language server, Java libraries and framework
+        run: ./mvnw --batch-mode --no-transfer-progress verify
+      - name: Build and test F# IDE workspace and framework
+        run: |
+          dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj -c Release
+          dotnet run --project frameworks/fsharp/tests/As4.GameFramework.Tests.fsproj -c Release
+      - name: Build Theia browser IDE
+        run: |
+          haxelib install haxeui-core
+          haxelib install haxeui-html5
+          npm ci --prefix ide/theia --no-audit --no-fund
+          npm run build --prefix ide/theia
+      - name: Build and test Haxe libraries and framework
+        run: haxe -cp modules/haxe/src -cp libraries/haxe/src -cp frameworks/haxe/src -cp modules/haxe/test -main TestMain --interp
+      - name: Build and test CoffeeScript library
+        run: |
+          npm ci --prefix libraries/coffeescript
+          npm run build --prefix libraries/coffeescript
+          npm test --prefix libraries/coffeescript
+      - name: Test LiveScript, JVM, Dart and Fortran libraries and frameworks
+        run: |
+          npm ci --prefix libraries/livescript
+          npm test --prefix libraries/livescript
+          gradle -p libraries/jvm test
+          (cd libraries/dart-plugin-manifest && dart pub get && dart run test/plugin_descriptor_test.dart)
+          (cd libraries/dart && dart pub get && dart run tool/test.dart)
+          (cd frameworks/dart && dart pub get && dart run tool/test.dart)
+          gfortran -std=f2008 -Wall -Wextra -Werror libraries/fortran/src/as4_math.f90 libraries/fortran/test/test_as4_math.f90 -o "$RUNNER_TEMP/as4-fortran-test"
+          "$RUNNER_TEMP/as4-fortran-test"
+      - name: Test Julia source library and analysis module
+        run: |
+          julia --project=libraries/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+          julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+      - name: Build TypeScript and Next.js browser IDE
+        working-directory: build/web/nextjs
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: Publish static frontend while preserving web source and workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pages"
+          cp -a build/web/nextjs/out/. "$RUNNER_TEMP/pages/"
+          git fetch origin build/web:refs/remotes/origin/build/web 2>/dev/null || true
+          git worktree add -B build/web "$RUNNER_TEMP/web-branch" origin/build/web
+          find "$RUNNER_TEMP/web-branch" -mindepth 1 -maxdepth 1 ! -name .git ! -name source ! -name .github -exec rm -rf {} +
+          cp -a "$RUNNER_TEMP/pages/." "$RUNNER_TEMP/web-branch/"
+          cd "$RUNNER_TEMP/web-branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy AS4 web frontend"
+            AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            git -c "http.extraheader=AUTHORIZATION: basic $AUTH" push origin HEAD:build/web
+          fi
+      - name: Install ASP.NET Core 11.0.1 runtime
+        run: |
+          curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+          bash "$RUNNER_TEMP/dotnet-install.sh" --runtime aspnetcore --version 11.0.1 --install-dir "$RUNNER_TEMP/aspnetcore-runtime"
+          "$RUNNER_TEMP/aspnetcore-runtime/dotnet" --list-runtimes
+      - name: Publish integrated F# / ASP.NET Core 11.0.1 host
+        run: dotnet publish build/web/aspnetcore/As4.WebHost/As4.WebHost.fsproj -c Release -p:RuntimeFrameworkVersion=11.0.1 -o "$RUNNER_TEMP/as4-webhost"
+      - name: Stage Theia browser workbench artifacts
+        run: |
+          mkdir -p "$RUNNER_TEMP/as4-theia"
+          cp -a ide/theia/browser-app "$RUNNER_TEMP/as4-theia/" 2>/dev/null || true
+          cp -a ide/theia/plugins "$RUNNER_TEMP/as4-theia/"
+          cp -a ide/theia/package.json "$RUNNER_TEMP/as4-theia/"
+          cp -a ide/theia/package-lock.json "$RUNNER_TEMP/as4-theia/"
+          tar -czf "$RUNNER_TEMP/as4-theia-server.tar.gz" -C "$RUNNER_TEMP" as4-theia
+      - uses: actions/upload-artifact@v4
+        with:
+          name: as4-web-server-and-ide-linux-x64
+          path: |
+            ${{ runner.temp }}/as4-webhost/
+            ${{ runner.temp }}/as4-theia-server.tar.gz
+          if-no-files-found: error
+
+  windows-jscript:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout AS4 main sources
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          $bytes = [System.Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN")
+          $auth = [Convert]::ToBase64String($bytes)
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin main
+          git checkout -B main FETCH_HEAD
+      - name: Test Windows JScript library
+        shell: cmd
+        run: cscript //nologo libraries\\jscript\\test\\smoke.js
