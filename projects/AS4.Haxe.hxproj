@@ -1,15 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <project version="2">
   <!--
-    AS4 SWF / SWZ source project.
-    SWF application source: modules/haxe/ui/openfl/Main.hx
-    SWF project definition: modules/haxe/ui/openfl/project.xml
-    SWZ cache source: modules/haxe/src/as4/packaging/SwzCacheMain.hx
-    Java compiler integration: compiler/java/.../HaxeSwfCompiler.java
-    Java SWZ packager integration: compiler/java/.../HaxeSwzPackager.java
+    Xdawn AS4 Haxe packaging project: SWF, SWZ and SWC.
 
-    SWF and SWZ are generated build artifacts; this project includes their
-    source and build definitions, not prebuilt binary .swf/.swz files.
+    SWF application:
+      modules/haxe/ui/openfl/Main.hx
+      modules/haxe/ui/openfl/project.xml
+    SWZ cache source:
+      modules/haxe/src/as4/packaging/SwzCacheMain.hx
+    SWC library package source:
+      modules/haxe/src/as4/packaging/SwcPackager.hx
+      modules/haxe/src/as4/packaging/SwcPackagerMain.hx
+
+    Java integrations:
+      compiler/java/.../HaxeSwfCompiler.java
+      compiler/java/.../HaxeSwzPackager.java
+      compiler/java/.../HaxeSwcPackager.java
+
+    SWF, SWZ and SWC files are build outputs, not checked-in binaries.
+    No .fxpl file or FXPL-specific source/project was found in this repository
+    when this project descriptor was updated; therefore no FXPL target is
+    fabricated or added.
   -->
 
   <output>
@@ -45,10 +56,13 @@
   <haxelib />
 
   <compileTargets>
-    <!-- OpenFL application compiled to the SWF target. -->
+    <!-- Main OpenFL application: build as SWF. -->
     <compile path="../modules/haxe/ui/openfl/Main.hx" />
-    <!-- SWZ cache packager; run as a separate Haxe target. -->
+    <!-- SWZ cache archive packager. -->
     <compile path="../modules/haxe/src/as4/packaging/SwzCacheMain.hx" />
+    <!-- SWC library archive packager and command-line entry point. -->
+    <compile path="../modules/haxe/src/as4/packaging/SwcPackager.hx" />
+    <compile path="../modules/haxe/src/as4/packaging/SwcPackagerMain.hx" />
   </compileTargets>
 
   <hiddenPaths>
@@ -58,10 +72,14 @@
     <hidden path="../frameworks/haxe/src" />
   </hiddenPaths>
 
-  <!-- Build the OpenFL SWF project from its existing project.xml. -->
+  <!-- Build the OpenFL application as SWF. -->
   <preBuildCommand>openfl build ../modules/haxe/ui/openfl/project.xml flash</preBuildCommand>
-  <!-- After producing the SWF, SWZ can be generated separately:
-       haxe -cp ../modules/haxe/src --run as4.packaging.SwzCacheMain input.swf output.swz -->
+  <!-- SWZ (after producing the SWF):
+       haxe -cp ../modules/haxe/src --run as4.packaging.SwzCacheMain input.swf output.swz
+
+       SWC (requires a compiled library SWF, catalog.xml and source directory):
+       haxe -cp ../modules/haxe/src --run as4.packaging.SwcPackagerMain library.swf catalog.xml library-sources output.swc
+  -->
   <postBuildCommand alwaysRun="False" />
 
   <options>
