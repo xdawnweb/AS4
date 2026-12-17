@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:allowBackup="false" android:label="Xdawn ActionScript 4" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="org.xdawn.as4.compiler.AS4IdeActivity" android:exported="false" android:hardwareAccelerated="true" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
+    <activity android:name="org.xdawn.as4.compiler.AndroidConsoleActivity" android:exported="false" />
+    <activity android:name="org.xdawn.as4.compiler.LicenseGateActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+  </application>
+</manifest>
