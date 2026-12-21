@@ -28,6 +28,7 @@ android {
 }
 dependencies {
     implementation(project(":flutter"))
+    implementation("com.google.code.gson:gson:2.15.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
 }
