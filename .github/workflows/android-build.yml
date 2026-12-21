@@ -1,11 +1,11 @@
 name: AS4 Android Build
 on:
   push:
-    branches: [main]
+    branches: [build/android]
     paths-ignore: ["binaries/dist/**", "**/*.md"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: as4-android-build-${{ github.ref }}
   cancel-in-progress: false
@@ -18,56 +18,120 @@ jobs:
         with:
           ref: build/android
           path: android-env
-      - name: Checkout canonical AS4 source (main)
+      - name: Checkout canonical AS4 sources (main)
         uses: actions/checkout@v4
         with:
           ref: main
           path: source-main
-      - name: Verify source and build environment separation
+      - name: Verify canonical source and record exact revisions
         shell: bash
         run: |
           set -euo pipefail
           test -s source-main/compiler/java/src/main/java/org/xdawn/as4/compiler/Main.java
           test -s source-main/modules/julia/Project.toml
-          test -d source-main/modules/haxe/src/as4/packaging
+          test -s source-main/modules/haxe/src/as4/packaging/PackageManagerMain.hx
+          test -s source-main/ide/theia/package.json
+          test -s source-main/ide/fsharp/As4.Workspace/As4.Workspace.fsproj
           test -d source-main/libraries
           test -d source-main/frameworks
-          test -d source-main/compiler/java/src/main/java
-          test -d android-env/binaries/compiler-android/app
-          test -d android-env/binaries/ide-nextjs
-          test -d android-env/binaries/ide-flutter
+          test -s android-env/binaries/compiler-android/app/build.gradle.kts
+          test -s android-env/binaries/ide-nextjs/package.json
+          test -s android-env/binaries/ide-flutter/pubspec.yaml
           echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "AS4_ANDROID_ENV_SHA=$(git -C android-env rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "AS4_SOURCE_BRANCH=main" >> "$GITHUB_ENV"
-          echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
       - uses: actions/setup-node@v4
         with:
           node-version: "26.15.1"
           cache: npm
-          cache-dependency-path: android-env/binaries/ide-nextjs/package.json
+          cache-dependency-path: |
+            source-main/ide/theia/package-lock.json
+            android-env/binaries/ide-nextjs/package.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - uses: HaxeFoundation/setup-haxe@v2
+        with:
+          haxe-version: "4.3.7"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.13"
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - uses: haxe-lang/setup-haxe@v1.5.0
-        with:
-          haxe-version: "4.3.7"
-      - name: Install packaging tools
+      - name: Install system archive and native build tools
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y zip unzip p7zip-full
-      - name: Build offline Next.js IDE
-        working-directory: android-env/binaries/ide-nextjs
+          sudo apt-get install -y zip unzip gfortran
+          if ! sudo apt-get install -y p7zip-full; then
+            sudo apt-get install -y 7zip
+          fi
+          if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
+            sudo ln -s "$(command -v 7zz)" /usr/local/bin/7z
+          fi
+          haxelib setup "$HOME/.haxelib"
+          haxelib install haxeui-core --quiet
+          haxelib install haxeui-html5 --quiet
+          haxe --version
+          dotnet --version
+          julia --version
+      - name: Build Java compiler, language server, F# tool and canonical Theia IDE from main
+        working-directory: source-main/ide/theia
+        shell: bash
         run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+          test -s plugins/as4-language-client/dist/extension.js
+          test -s plugins/as4-language-client/server/as4-language-server.jar
+          test -s plugins/as4-language-client/server/as4-compiler.jar
+          test -d plugins/as4-language-client/server/fsharp-workspace
+      - name: Test canonical Haxe modules and package engine from main
+        working-directory: source-main
+        shell: bash
+        run: |
+          set -euo pipefail
+          haxe -cp modules/haxe/src -cp modules/haxe/test -main TestMain --interp
+          haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain
+      - name: Test canonical Julia numerical module from main
+        working-directory: source-main
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+      - name: Test other non-Dart library source trees from main
+        working-directory: source-main
+        shell: bash
+        run: |
+          set -euo pipefail
+          for directory in libraries/coffeescript libraries/livescript; do
+            if [[ -f "$directory/package-lock.json" ]]; then
+              (cd "$directory" && npm ci --no-audit --no-fund && npm test)
+            fi
+          done
+          if [[ -f libraries/fortran/src/as4_math.f90 ]]; then
+            mkdir -p "$RUNNER_TEMP/as4-fortran"
+            gfortran -c libraries/fortran/src/as4_math.f90 -J "$RUNNER_TEMP/as4-fortran" -o "$RUNNER_TEMP/as4-fortran/as4_math.o"
+          fi
+          if [[ -f libraries/jvm/build.gradle.kts ]]; then
+            gradle --no-daemon -p libraries/jvm test
+          fi
+      - name: Build offline Next.js IDE frontend from Android environment
+        working-directory: android-env/binaries/ide-nextjs
+        shell: bash
+        run: |
+          set -euo pipefail
           npm install --no-audit --no-fund
           npm run typecheck
           npm run build
           test -s out/index.html
-      - name: Generate Flutter Android host metadata without overwriting IDE sources
+      - name: Generate Flutter host and assemble offline IDE assets from both branches
         shell: bash
         run: |
           set -euo pipefail
@@ -76,48 +140,98 @@ jobs:
           cp -R /tmp/as4_ide_template/.android/. android-env/binaries/ide-flutter/.android/
           mkdir -p android-env/binaries/ide-flutter/assets/ide android-env/binaries/ide-flutter/assets
           cp -R android-env/binaries/ide-nextjs/out/. android-env/binaries/ide-flutter/assets/ide/
-          haxe -cp android-env/binaries/launcher-haxe/src -main AS4LauncherMetadata --interp > android-env/binaries/ide-flutter/assets/launcher-metadata.json
+          mkdir -p android-env/binaries/ide-flutter/assets/ide/as4-main-ide/{extension,syntaxes,media,server}
+          cp source-main/ide/theia/plugins/as4-language-client/dist/extension.js android-env/binaries/ide-flutter/assets/ide/as4-main-ide/extension/
+          cp -R source-main/ide/theia/plugins/as4-language-client/syntaxes/. android-env/binaries/ide-flutter/assets/ide/as4-main-ide/syntaxes/
+          if [[ -f source-main/ide/theia/plugins/as4-language-client/media/geometry-workbench.js ]]; then
+            cp source-main/ide/theia/plugins/as4-language-client/media/geometry-workbench.js android-env/binaries/ide-flutter/assets/ide/as4-main-ide/media/
+          fi
+          cp source-main/ide/theia/plugins/as4-language-client/server/as4-language-server.jar android-env/binaries/ide-flutter/assets/ide/as4-main-ide/server/
+          cp source-main/ide/theia/plugins/as4-language-client/server/as4-compiler.jar android-env/binaries/ide-flutter/assets/ide/as4-main-ide/server/
+          cp -R source-main/ide/theia/plugins/as4-language-client/server/fsharp-workspace android-env/binaries/ide-flutter/assets/ide/as4-main-ide/server/
+          haxe -cp source-main/modules/haxe/src -cp source-main/libraries/haxe/src -cp source-main/frameworks/haxe/src -cp android-env/binaries/launcher-haxe/src -main AS4LauncherMetadata --interp > android-env/binaries/ide-flutter/assets/launcher-metadata.json
           mkdir -p android-env/binaries/compiler-android/app/src/main/assets
           cp source-main/LICENSE android-env/binaries/compiler-android/app/src/main/assets/LICENSE.txt
           cp -R source-main/modules/julia android-env/binaries/compiler-android/app/src/main/assets/julia
+          cp -R source-main/libraries/julia android-env/binaries/compiler-android/app/src/main/assets/julia-libraries
+          printf '%s\n' '{"runtime":"Julia","source":"main/modules/julia","androidRuntime":"not-yet-provided","status":"source-bundled-only"}' > android-env/binaries/compiler-android/app/src/main/assets/julia-runtime-status.json
           (cd android-env/binaries/ide-flutter && flutter pub get)
-      - name: Generate Flutter Android include
+      - name: Validate Flutter Android module
         run: test -f android-env/binaries/ide-flutter/.android/include_flutter.groovy
+      - name: Build non-Dart frameworks from main as FXPL
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x android-env/binaries/scripts/build-framework-fxpl.sh
+          android-env/binaries/scripts/build-framework-fxpl.sh source-main android-env/binaries/dist/fxpl
+      - name: Build valid SWC packages from main libraries where AVM2 inputs exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x android-env/binaries/scripts/build-library-swc.sh
+          android-env/binaries/scripts/build-library-swc.sh source-main android-env/binaries/dist/swc
+      - name: Validate and stage the Dart plugin source from main
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd source-main/libraries/dart && dart pub get && dart analyze && dart run tool/test.dart)
+          (cd source-main/frameworks/dart && dart pub get && dart analyze && dart run tool/test.dart)
+          chmod +x android-env/plugins/android/as4_dart/build-as4-dart-plugin.sh
+          android-env/plugins/android/as4_dart/build-as4-dart-plugin.sh source-main android-env/binaries/dist/dart-plugin
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - name: Configure Flutter SDK
+      - name: Configure Flutter SDK for Android Gradle
         run: echo "flutter.sdk=$FLUTTER_ROOT" > android-env/binaries/compiler-android/local.properties
-      - name: Build Android compiler preview APK
-        run: gradle --no-daemon -Pas4SourceDir="$GITHUB_WORKSPACE/source-main" -p android-env/binaries/compiler-android :app:assembleDebug --stacktrace
+      - name: Build Android compiler APK with canonical Java compiler and libraries from main
+        run: |
+          gradle --no-daemon -Pas4SourceDir="$GITHUB_WORKSPACE/source-main" -p android-env/binaries/compiler-android :app:assembleDebug --stacktrace
+          mkdir -p android-env/binaries/dist
+          cp android-env/binaries/compiler-android/app/build/outputs/apk/debug/app-debug.apk android-env/binaries/dist/as4-compiler.apk
+          cp source-main/LICENSE android-env/binaries/dist/LICENSE.txt
       - name: Package offline IDE OBB
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p android-env/binaries/dist/obb-stage
           cp -R android-env/binaries/ide-flutter/assets/ide/. android-env/binaries/dist/obb-stage/
           cp android-env/binaries/ide-flutter/assets/launcher-metadata.json android-env/binaries/dist/obb-stage/
           (cd android-env/binaries/dist/obb-stage && zip -qr ../main.1.xyz.xdawnweb.actionscript4.obb .)
-          cp android-env/binaries/compiler-android/app/build/outputs/apk/debug/app-debug.apk android-env/binaries/dist/as4-compiler.apk
-          cp source-main/LICENSE android-env/binaries/dist/LICENSE.txt
           unzip -t android-env/binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb
-      - name: Build supported non-Dart framework FXPL
+          test -s android-env/binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb
+      - name: Attempt final XAPK only when every required runtime and plugin is present
+        shell: bash
         run: |
-          chmod +x android-env/binaries/scripts/build-framework-fxpl.sh
-          android-env/binaries/scripts/build-framework-fxpl.sh source-main android-env/binaries/dist/fxpl
-      - name: Write build readiness report
+          set +e
+          chmod +x android-env/binaries/scripts/package-xapk.sh
+          android-env/binaries/scripts/package-xapk.sh android-env/binaries/dist
+          status=$?
+          if [[ $status -ne 0 ]]; then
+            echo "AS4_XAPK_STATUS=BLOCKED" >> "$GITHUB_ENV"
+            echo "Final XAPK withheld: one or more genuine platform/compiler artifacts are not available yet."
+          else
+            echo "AS4_XAPK_STATUS=BUILT" >> "$GITHUB_ENV"
+          fi
+          exit 0
+      - name: Write Android build readiness report
         if: always()
+        shell: bash
         run: |
           mkdir -p android-env/binaries/dist
           {
             echo "# AS4 Android build readiness"
-            echo "- Canonical source branch: main ($AS4_SOURCE_SHA)"
-            echo "- Android build environment branch: build/android ($AS4_ANDROID_ENV_SHA)"
+            echo "- Canonical source: main ($AS4_SOURCE_SHA)"
+            echo "- Android build environment: build/android ($AS4_ANDROID_ENV_SHA)"
             test -s android-env/binaries/dist/as4-compiler.apk && echo "- Java compiler APK: BUILT" || echo "- Java compiler APK: NOT BUILT"
             test -s android-env/binaries/dist/main.1.xyz.xdawnweb.actionscript4.obb && echo "- Offline IDE OBB: BUILT" || echo "- Offline IDE OBB: NOT BUILT"
-            echo "- Julia Android runtime: BLOCKED (no supported Android runtime supplied)"
-            echo "- Library SWC generation: BLOCKED (no host-language-to-AVM2 compiler for all library languages)"
-            echo "- Dart plugin APKS: BLOCKED (Dart-to-AVM2 compiler and signed artifact receiver missing)"
-            echo "- Final XAPK: BLOCKED (dedicated license-gated installer missing)"
+            if [[ -s android-env/binaries/dist/julia-android-runtime/manifest.json ]]; then echo "- Julia Android runtime: BUILT"; else echo "- Julia Android runtime: BLOCKED (main Julia source tested and bundled; no Android-native runtime in repository)"; fi
+            if [[ -s android-env/binaries/dist/swc/swc-manifest.json ]]; then cat android-env/binaries/dist/swc/swc-manifest.json; else echo "- SWC libraries: NOT BUILT"; fi
+            if [[ -s android-env/binaries/dist/dart-plugin/as4_dart-status.json ]]; then cat android-env/binaries/dist/dart-plugin/as4_dart-status.json; else echo "- Dart plugin APKS: NOT BUILT"; fi
+            echo "- XAPK status: ${AS4_XAPK_STATUS:-NOT_ATTEMPTED}"
           } > android-env/binaries/dist/BUILD_READINESS.md
       - uses: actions/upload-artifact@v4
         if: always()
