@@ -43,10 +43,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: android-env/binaries/ide-nextjs/package.json
       - uses: subosito/flutter-action@v2
