@@ -1,7 +1,7 @@
 name: AS4 Android Build
 on:
   push:
-    branches: [build/android]
+    branches: [main]
     paths-ignore: ["binaries/dist/**", "**/*.md"]
   workflow_dispatch:
 permissions:
