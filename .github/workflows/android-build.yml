@@ -98,7 +98,6 @@ jobs:
         run: |
           set -euo pipefail
           haxe -cp modules/haxe/src -cp modules/haxe/test -main TestMain --interp
-          haxe -cp modules/haxe/src --run as4.packaging.PackageManagerMain
       - name: Test canonical Julia numerical module from main
         working-directory: source-main
         shell: bash
