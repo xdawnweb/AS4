@@ -76,7 +76,7 @@ jobs:
           if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
             sudo ln -s "$(command -v 7zz)" /usr/local/bin/7z
           fi
-          haxelib setup "$HOME/.haxelib"
+          haxelib setup "$HOME/haxelib"
           haxelib install haxeui-core --quiet
           haxelib install haxeui-html5 --quiet
           haxe --version
