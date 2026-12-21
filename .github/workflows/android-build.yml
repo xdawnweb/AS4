@@ -13,16 +13,19 @@ jobs:
   android-preview:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Android build environment (build/android)
-        uses: actions/checkout@v4
-        with:
-          ref: build/android
-          path: android-env
-      - name: Checkout canonical AS4 sources (main)
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: source-main
+      - name: Download Android build environment archive (build/android)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-env source-main /tmp/as4-main-archive /tmp/as4-android-archive
+          curl --fail --location --retry 3 https://codeload.github.com/xdawnweb/AS4/zip/refs/heads/build/android -o /tmp/android-env.zip
+          unzip -q /tmp/android-env.zip -d /tmp/as4-android-archive
+          cp -a /tmp/as4-android-archive/AS4-build-android/. android-env/
+          curl --fail --location --retry 3 https://codeload.github.com/xdawnweb/AS4/zip/refs/heads/main -o /tmp/as4-main.zip
+          unzip -q /tmp/as4-main.zip -d /tmp/as4-main-archive
+          cp -a /tmp/as4-main-archive/AS4-main/. source-main/
+          echo "AS4_SOURCE_SHA=$(curl -fsSL https://api.github.com/repos/xdawnweb/AS4/commits/main | jq -r .sha)" >> "$GITHUB_ENV"
+          echo "AS4_ANDROID_ENV_SHA=$(curl -fsSL https://api.github.com/repos/xdawnweb/AS4/commits/build/android | jq -r .sha)" >> "$GITHUB_ENV"
       - name: Verify canonical source and record exact revisions
         shell: bash
         run: |
@@ -37,8 +40,6 @@ jobs:
           test -s android-env/binaries/compiler-android/app/build.gradle.kts
           test -s android-env/binaries/ide-nextjs/package.json
           test -s android-env/binaries/ide-flutter/pubspec.yaml
-          echo "AS4_SOURCE_SHA=$(git -C source-main rev-parse HEAD)" >> "$GITHUB_ENV"
-          echo "AS4_ANDROID_ENV_SHA=$(git -C android-env rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: "26.15.1"
@@ -104,6 +105,15 @@ jobs:
         run: |
           set -euo pipefail
           julia --project=modules/julia -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
       - name: Test other non-Dart library source trees from main
         working-directory: source-main
         shell: bash
@@ -181,9 +191,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.13"
       - name: Configure Flutter SDK for Android Gradle
         run: echo "flutter.sdk=$FLUTTER_ROOT" > android-env/binaries/compiler-android/local.properties
       - name: Build Android compiler APK with canonical Java compiler and libraries from main
