@@ -40,7 +40,7 @@ jobs:
           test -s android-env/binaries/compiler-android/app/build.gradle.kts
           test -s android-env/binaries/ide-nextjs/package.json
           test -s android-env/binaries/ide-flutter/pubspec.yaml
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "26.15.1"
           cache: npm
@@ -60,7 +60,7 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: "1.13"
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.24.0
         with:
           channel: stable
           cache: true
@@ -110,7 +110,7 @@ jobs:
           distribution: temurin
           java-version: "25"
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: "9.9.4"
 
@@ -145,6 +145,9 @@ jobs:
         run: |
           set -euo pipefail
           flutter create --template=module --org xyz.xdawnweb --project-name as4_ide --no-pub /tmp/as4_ide_template
+          # Flutter 3.50 generates the ephemeral .android directory on pub get.
+          (cd /tmp/as4_ide_template && flutter pub get)
+          test -d /tmp/as4_ide_template/.android
           mkdir -p android-env/binaries/ide-flutter/.android
           cp -R /tmp/as4_ide_template/.android/. android-env/binaries/ide-flutter/.android/
           mkdir -p android-env/binaries/ide-flutter/assets/ide android-env/binaries/ide-flutter/assets
