@@ -11,7 +11,8 @@ for source in "$SOURCE_ROOT"/frameworks/*; do
   name="$(basename "$source")"
   [[ "$name" == "dart" ]] && continue
   output="$OUTPUT_DIR/as4-framework-$name.fxpl"
-  haxe -cp "$HAXE_CP" --run as4.packaging.PackageManagerMain create-fxpl "AS4 Framework $name" "0.1.0" "$source" "$output"
+  package_name="AS4.Framework.${name}"
+  haxe -cp "$HAXE_CP" --run as4.packaging.PackageManagerMain create-fxpl "$package_name" "0.1.0" "$source" "$output"
   haxe -cp "$HAXE_CP" --run as4.packaging.PackageManagerMain validate "$output"
   printf '%s\tBUILT\t%s\n' "$name" "$output" >> "$manifest"
 done
