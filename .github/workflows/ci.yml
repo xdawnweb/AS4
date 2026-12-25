@@ -221,22 +221,30 @@ jobs:
           test -x "$JAVA_HOME/bin/java"
           echo "TEST_JDK_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
       - name: Run Eclipse AQAvit sanity.functional against Temurin 27
-        uses: adoptium/run-aqa@v2.0.2
+        uses: Wandalen/wretry.action@v3.8.0
         env:
           TEST_JDK_HOME: ${{ env.JAVA_HOME }}
         with:
-          version: "27"
-          jdksource: customized
-          aqa-testsRepo: adoptium/aqa-tests:v1.0.17
-          build_list: functional
-          target: _sanity.functional
+          action: adoptium/run-aqa@v2.0.2
+          attempt_limit: 3
+          attempt_delay: 15000
+          with: |
+            version: "27"
+            jdksource: customized
+            aqa-testsRepo: adoptium/aqa-tests:v1.0.17
+            build_list: functional
+            target: _sanity.functional
       - name: Run Eclipse AQAvit sanity.openjdk against Temurin 27
-        uses: adoptium/run-aqa@v2.0.2
+        uses: Wandalen/wretry.action@v3.8.0
         env:
           TEST_JDK_HOME: ${{ env.JAVA_HOME }}
         with:
-          version: "27"
-          jdksource: customized
-          aqa-testsRepo: adoptium/aqa-tests:v1.0.17
-          build_list: openjdk
-          target: _sanity.openjdk
+          action: adoptium/run-aqa@v2.0.2
+          attempt_limit: 3
+          attempt_delay: 15000
+          with: |
+            version: "27"
+            jdksource: customized
+            aqa-testsRepo: adoptium/aqa-tests:v1.0.17
+            build_list: openjdk
+            target: _sanity.openjdk
