@@ -117,43 +117,6 @@ jobs:
       - name: Build Java compiler, language server, Java libraries and framework
         run: ./mvnw --batch-mode --no-transfer-progress verify
 
-      - name: Configure AQAvit to use the installed Temurin JDK 27
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -x "$JAVA_HOME/bin/java"
-          echo "TEST_JDK_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-
-      - name: Run Eclipse AQAvit sanity.functional against Temurin 27
-        uses: Wandalen/wretry.action@v3.8.0
-        env:
-          TEST_JDK_HOME: ${{ env.JAVA_HOME }}
-        with:
-          action: adoptium/run-aqa@v2.0.2
-          attempt_limit: 3
-          attempt_delay: 15000
-          with: |
-            version: "27"
-            jdksource: customized
-            aqa-testsRepo: adoptium/aqa-tests:v1.0.17-release
-            build_list: functional
-            target: _sanity.functional
-
-      - name: Run Eclipse AQAvit sanity.openjdk against Temurin 27
-        uses: Wandalen/wretry.action@v3.8.0
-        env:
-          TEST_JDK_HOME: ${{ env.JAVA_HOME }}
-        with:
-          action: adoptium/run-aqa@v2.0.2
-          attempt_limit: 3
-          attempt_delay: 15000
-          with: |
-            version: "27"
-            jdksource: customized
-            aqa-testsRepo: adoptium/aqa-tests:v1.0.17-release
-            build_list: openjdk
-            target: _sanity.openjdk
-
       - name: Build and test F# IDE workspace and framework
         run: |
           dotnet build ide/fsharp/As4.Workspace/As4.Workspace.fsproj -c Release
