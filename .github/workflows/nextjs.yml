@@ -95,6 +95,20 @@ jobs:
           dart --version
           node --version
 
+      - name: Install Eclipse Mission Control 9.1.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/org.openjdk.jmc-9.1.2-linux.gtk.x86_64.tar.gz"
+          install_dir="$RUNNER_TEMP/eclipse-mission-control-9.1.2"
+          curl --fail --location --retry 3 "https://github.com/adoptium/jmc-build/releases/download/9.1.2/org.openjdk.jmc-9.1.2-linux.gtk.x86_64.tar.gz" -o "$archive"
+          mkdir -p "$install_dir"
+          tar -xzf "$archive" -C "$install_dir"
+          jmc_bin="$(find "$install_dir" -type f -name jmc -perm -u+x -print -quit)"
+          test -n "$jmc_bin"
+          echo "JMC_HOME=$(dirname "$jmc_bin")" >> "$GITHUB_ENV"
+          echo "Eclipse Mission Control 9.1.2 installed at $(dirname "$jmc_bin")"
+
       - name: Install native build tools
         run: |
           sudo apt-get update
@@ -121,7 +135,7 @@ jobs:
           with: |
             version: "27"
             jdksource: customized
-            aqa-testsRepo: adoptium/aqa-tests:v1.0.17
+            aqa-testsRepo: adoptium/aqa-tests:v1.0.17-release
             build_list: functional
             target: _sanity.functional
 
@@ -136,7 +150,7 @@ jobs:
           with: |
             version: "27"
             jdksource: customized
-            aqa-testsRepo: adoptium/aqa-tests:v1.0.17
+            aqa-testsRepo: adoptium/aqa-tests:v1.0.17-release
             build_list: openjdk
             target: _sanity.openjdk
 
