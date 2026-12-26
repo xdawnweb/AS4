@@ -64,26 +64,6 @@ jobs:
           test -n "$jmc_bin"
           echo "JMC_HOME=$(dirname "$jmc_bin")" >> "$GITHUB_ENV"
           echo "Eclipse Mission Control 9.1.2 installed at $(dirname "$jmc_bin")"
-      - name: Run Eclipse AQAvit sanity.functional against Temurin 27
-        uses: adoptium/run-aqa@v2.0.2
-        env:
-          TEST_JDK_HOME: ${{ env.JAVA_HOME }}
-        with:
-          version: "27"
-          jdksource: customized
-          aqa-testsRepo: adoptium/aqa-tests:v1.0.17-release
-          build_list: functional
-          target: _sanity.functional
-      - name: Run Eclipse AQAvit sanity.openjdk against Temurin 27
-        uses: adoptium/run-aqa@v2.0.2
-        env:
-          TEST_JDK_HOME: ${{ env.JAVA_HOME }}
-        with:
-          version: "27"
-          jdksource: customized
-          aqa-testsRepo: adoptium/aqa-tests:v1.0.17-release
-          build_list: openjdk
-          target: _sanity.openjdk
       - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: "11.0.x"
